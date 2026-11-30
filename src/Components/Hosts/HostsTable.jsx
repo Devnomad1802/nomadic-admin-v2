@@ -39,6 +39,7 @@ import Toastify from "../../smallComponents/Toastify";
 const HostsTable = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
+  const [typeFilter, setTypeFilter] = useState("ALL"); // ALL | INDEPENDENT | NOMADIC_CREW
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [selectedHost, setSelectedHost] = useState(null);
   const [alertState, setAlertState] = useState({
@@ -118,14 +119,19 @@ const HostsTable = () => {
     return await deleteHost(hostId).unwrap();
   };
 
-  // Filter hosts based on search term
-  const filteredHosts = hosts?.data?.filter(
-    (host) =>
-      host.hostName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      host.emailAddress.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      host.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      host.city.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Filter by host type (badge filter) and search term. Fields are guarded with
+  // `|| ""` because Nomadic Crew hosts may have no email/location/city.
+  const filteredHosts = (hosts?.data || []).filter((host) => {
+    const type = host.hostType || "INDEPENDENT";
+    if (typeFilter !== "ALL" && type !== typeFilter) return false;
+    const q = searchTerm.toLowerCase();
+    return (
+      (host.hostName || "").toLowerCase().includes(q) ||
+      (host.emailAddress || "").toLowerCase().includes(q) ||
+      (host.location || "").toLowerCase().includes(q) ||
+      (host.city || "").toLowerCase().includes(q)
+    );
+  });
 
   const getStatusColor = (status) => {
     switch (status) {
@@ -151,6 +157,24 @@ const HostsTable = () => {
       }}
     />
   );
+
+  // Host-type badge: a warm community chip for Crew, a subtle one for Independent.
+  const getTypeChip = (hostType) => {
+    const crew = (hostType || "INDEPENDENT") === "NOMADIC_CREW";
+    return (
+      <Chip
+        label={crew ? "Nomadic Crew" : "Independent"}
+        size="small"
+        sx={{
+          backgroundColor: crew ? "#FBEFE6" : "#F0EDE8",
+          color: crew ? "#B53C20" : "#5B5147",
+          border: crew ? "1px solid #E7C6B4" : "1px solid #E5E0D8",
+          fontSize: "11.5px",
+          fontWeight: 700,
+        }}
+      />
+    );
+  };
 
   if (isLoading) {
     return (
@@ -194,6 +218,21 @@ const HostsTable = () => {
         >
           All Hosts ({filteredHosts.length})
         </Typography>
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }} role="group" aria-label="Filter by host type">
+          {[["ALL", "All"], ["INDEPENDENT", "Independent"], ["NOMADIC_CREW", "Nomadic Crew"]].map(([v, l]) => (
+            <Box
+              key={v}
+              role="button"
+              tabIndex={0}
+              aria-pressed={typeFilter === v}
+              onClick={() => setTypeFilter(v)}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setTypeFilter(v); } }}
+              sx={{ cursor: "pointer", px: 1.75, py: 0.75, borderRadius: "999px", fontSize: 13, fontWeight: 700, border: typeFilter === v ? "1px solid #CF4A2C" : "1px solid #e5e0d8", background: typeFilter === v ? "#CF4A2C" : "#fff", color: typeFilter === v ? "#fff" : "#5B5147", "&:focus-visible": { outline: "2px solid #CF4A2C", outlineOffset: 2 } }}
+            >
+              {l}
+            </Box>
+          ))}
+        </Box>
         <TextField
           placeholder="Search hosts..."
           value={searchTerm}
@@ -230,6 +269,9 @@ const HostsTable = () => {
                 Host Name
               </TableCell>
               <TableCell sx={{ fontWeight: 600, color: "#393938" }}>
+                Type
+              </TableCell>
+              <TableCell sx={{ fontWeight: 600, color: "#393938" }}>
                 Contact Info
               </TableCell>
               <TableCell sx={{ fontWeight: 600, color: "#393938" }}>
@@ -260,11 +302,14 @@ const HostsTable = () => {
                     <Typography sx={{ fontWeight: 500, color: "#393938" }}>
                       {host.hostName}
                     </Typography>
-                    <Typography sx={{ fontSize: "12px", color: "#737373" }}>
-                      PAN: {host.panNumber}
-                    </Typography>
+                    {host.panNumber && (
+                      <Typography sx={{ fontSize: "12px", color: "#737373" }}>
+                        PAN: {host.panNumber}
+                      </Typography>
+                    )}
                   </Box>
                 </TableCell>
+                <TableCell>{getTypeChip(host.hostType)}</TableCell>
                 <TableCell>
                   <Box>
                     <Typography sx={{ fontSize: "14px", color: "#393938" }}>
@@ -287,7 +332,7 @@ const HostsTable = () => {
                 </TableCell>
                 <TableCell>
                   <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                    {host.specialties.slice(0, 1).map((specialty, index) => (
+                    {(host.specialties || []).slice(0, 1).map((specialty, index) => (
                       <Chip
                         key={index}
                         label={specialty}
@@ -299,9 +344,9 @@ const HostsTable = () => {
                         }}
                       />
                     ))}
-                    {host.specialties.length > 1 && (
+                    {(host.specialties || []).length > 1 && (
                       <Chip
-                        label={`+${host.specialties.length - 1}`}
+                        label={`+${(host.specialties || []).length - 1}`}
                         size="small"
                         sx={{
                           backgroundColor: "#EC3F18",
@@ -314,7 +359,7 @@ const HostsTable = () => {
                 </TableCell>
                 <TableCell>
                   <Typography sx={{ color: "#EC3F18", fontWeight: 500 }}>
-                    {host.commissionRate}%
+                    {host.commissionRate ? `${host.commissionRate}%` : "—"}
                   </Typography>
                 </TableCell>
                 {/* <TableCell>{getStatusChip(host.status)}</TableCell> */}

@@ -166,6 +166,8 @@ const AddHost = () => {
   // Host reels: validation message for the video picker.
   const [reelError, setReelError] = useState("");
   const [formData, setFormData] = useState({
+    // 0. Classification — Independent commercial host vs Nomadic Crew
+    hostType: "INDEPENDENT",
     // 1. Basic Information
     hostName: "",
     location: "",
@@ -454,6 +456,8 @@ const AddHost = () => {
       console.log("Processed Host Data:", hostData);
 
       setFormData({
+        // Classification
+        hostType: hostData.hostType || "INDEPENDENT",
         // Basic Information
         hostName: hostData.hostName || "",
         location: hostData.location || "",
@@ -619,6 +623,8 @@ const AddHost = () => {
     setDraftFound(false);
   };
 
+  const isCrew = formData.hostType === "NOMADIC_CREW";
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -626,27 +632,34 @@ const AddHost = () => {
     setValidationAttempted(true);
     setFieldErrors({}); // clear stale API errors on a new attempt
 
-    // Client-side fast feedback for the required bank fields (backend still
-    // validates authoritatively). Highlight the exact missing fields.
-    const bankRequired = {
-      bankName: "Please enter the bank name.",
-      accountHolderName: "Please enter the account holder's name.",
-      accountNumber: "Please enter the account number.",
-      ifscCode: "Please enter the IFSC code.",
-    };
-    const bankMissing = {};
-    Object.keys(bankRequired).forEach((k) => {
-      if (!formData[k] || !String(formData[k]).trim()) bankMissing[k] = bankRequired[k];
-    });
-    if (Object.keys(bankMissing).length) {
-      setFieldErrors(bankMissing);
-      setExpandedAccordion("bankAccountDetails");
-      focusFirstError(bankMissing);
-      showToast("Please fix the highlighted bank account fields.", "error");
-      return;
+    // Nomadic Crew profiles do not require commercial bank details — skip the
+    // bank fast-feedback entirely for them. Independent hosts are unchanged.
+    if (!isCrew) {
+      // Client-side fast feedback for the required bank fields (backend still
+      // validates authoritatively). Highlight the exact missing fields.
+      const bankRequired = {
+        bankName: "Please enter the bank name.",
+        accountHolderName: "Please enter the account holder's name.",
+        accountNumber: "Please enter the account number.",
+        ifscCode: "Please enter the IFSC code.",
+      };
+      const bankMissing = {};
+      Object.keys(bankRequired).forEach((k) => {
+        if (!formData[k] || !String(formData[k]).trim()) bankMissing[k] = bankRequired[k];
+      });
+      if (Object.keys(bankMissing).length) {
+        setFieldErrors(bankMissing);
+        setExpandedAccordion("bankAccountDetails");
+        focusFirstError(bankMissing);
+        showToast("Please fix the highlighted bank account fields.", "error");
+        return;
+      }
     }
 
     const formDataToSend = new FormData();
+
+    // Classification (admin-only)
+    formDataToSend.append("hostType", formData.hostType || "INDEPENDENT");
 
     // Basic Information
     formDataToSend.append("hostName", formData.hostName);
@@ -967,6 +980,35 @@ const AddHost = () => {
               {savingDraft ? "Saving…" : "Save Draft"}
             </Button>
           </Box>
+          {/* Host type selector — drives which sections are required */}
+          <Box sx={{ mb: 2.5, p: 2.5, borderRadius: "12px", border: "1px solid #e5e0d8", background: "#fff" }}>
+            <Typography sx={{ fontWeight: 700, color: "#221C17", mb: 1.5 }}>Select host type</Typography>
+            <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }} role="radiogroup" aria-label="Host type">
+              {[
+                { v: "INDEPENDENT", t: "Independent Experience Host", d: "Creates & operates their own experiences · full KYC & payouts" },
+                { v: "NOMADIC_CREW", t: "Nomadic Crew Host", d: "Community host · personality-first · no commercial KYC required" },
+              ].map((o) => {
+                const on = formData.hostType === o.v;
+                return (
+                  <Box
+                    key={o.v}
+                    role="radio"
+                    aria-checked={on}
+                    tabIndex={0}
+                    onClick={() => setFormData((p) => ({ ...p, hostType: o.v }))}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFormData((p) => ({ ...p, hostType: o.v })); } }}
+                    sx={{ flex: "1 1 240px", cursor: "pointer", p: 2, borderRadius: "10px", border: on ? "2px solid #CF4A2C" : "1.5px solid #e5e0d8", background: on ? "#FBF0EB" : "#fff", transition: "all .15s", "&:focus-visible": { outline: "2px solid #CF4A2C", outlineOffset: 2 } }}
+                  >
+                    <Typography sx={{ fontWeight: 700, color: "#221C17", fontSize: 15 }}>{o.t}</Typography>
+                    <Typography sx={{ fontSize: 12.5, color: "#6b5f52", mt: 0.5 }}>{o.d}</Typography>
+                  </Box>
+                );
+              })}
+            </Box>
+            {isCrew && <Typography sx={{ fontSize: 12.5, color: "#8a5a12", mt: 1.5 }}>Nomadic Crew: commercial KYC (PAN / GST / bank / documents) is not required to create this profile. Identity &amp; safety checks apply later, before any operational assignment.</Typography>}
+            {isEditMode && <Typography sx={{ fontSize: 12, color: "#9a9185", mt: 1 }}>Classification is admin-only. A host with live experiences cannot be moved to Nomadic Crew.</Typography>}
+          </Box>
+
           {/* Basic Information Section */}
           <Accordion defaultExpanded sx={{ mb: 2, ...accordionStyle }}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
@@ -1062,6 +1104,8 @@ const AddHost = () => {
             </AccordionDetails>
           </Accordion>
 
+          {/* Commercial sections — Independent hosts only (hidden for Nomadic Crew) */}
+          {!isCrew && (<>
           {/* Business Information Section */}
           <Accordion sx={{ mb: 2, ...accordionStyle }}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
@@ -1285,6 +1329,8 @@ const AddHost = () => {
               </Grid>
             </AccordionDetails>
           </Accordion>
+
+          </>)}
 
           {/* Branding Section */}
           <Accordion sx={{ mb: 2, ...accordionStyle }}>
@@ -2520,6 +2566,8 @@ const AddHost = () => {
           </Accordion>
           )}
 
+          {/* Commercial documents, onboarding extras & finance — Independent only */}
+          {!isCrew && (<>
           {/* Document Uploads Section */}
           <Accordion sx={{ mb: 2, ...accordionStyle }}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
@@ -2995,6 +3043,8 @@ const AddHost = () => {
               </Grid>
             </AccordionDetails>
           </Accordion>
+
+          </>)}
 
           {/* SEO Section */}
           <Accordion sx={{ mb: 2, ...accordionStyle }}>
