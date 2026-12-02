@@ -116,15 +116,18 @@ export function mapConversions(d) {
   };
 }
 
-export function mapIndexing(sitemaps) {
-  const list = Array.isArray(sitemaps) ? sitemaps : [];
+export function mapIndexing(payload) {
+  // Backend may return an array (legacy) or { sitemaps, inventory }.
+  const list = Array.isArray(payload) ? payload : (payload?.sitemaps || []);
+  const inventory = Array.isArray(payload) ? null : payload?.inventory;
   // Backend already de-duplicates sitemaps by path, so www/apex copies of the
   // same sitemap collapse. We report SUBMITTED URLs, not "unique pages".
   const submitted = list.reduce((s, x) => s + (Number(x.submitted ?? x.discovered) || 0), 0);
   return {
-    inventory: {},
+    inventory: inventory || {},
     kpis: [
       { key: "sm", label: "Sitemaps", value: String(list.length), def: "Distinct submitted sitemaps (de-duplicated by path)." },
+      { key: "unique", label: "Unique URLs", value: inventory && isNum(inventory.uniquePaths) ? n(inventory.uniquePaths) : "—", def: "De-duplicated <loc> paths across sitemaps (www/apex copies counted once)." },
       { key: "sub", label: "Submitted URLs", value: n(submitted), def: "Sum of submitted URLs across sitemaps — not a unique-page count." },
       { key: "err", label: "Errors", value: n(list.reduce((s, x) => s + (Number(x.errors) || 0), 0)) },
       { key: "warn", label: "Warnings", value: n(list.reduce((s, x) => s + (Number(x.warnings) || 0), 0)) },
@@ -176,7 +179,7 @@ export function mapCampaigns(json) {
 
 export function mapOverview(d, range) {
   req(d && typeof d === "object", "overview: missing data");
-  const t = d.traffic || {}, s = d.search || {}, c = d.conversions || {};
+  const t = d.traffic || {}, s = d.search || {}, c = d.conversions || {}, top = d.top || {};
   const tk = t.kpis || {}, sk = s.kpis || {};
   return {
     kpis: [
@@ -191,10 +194,15 @@ export function mapOverview(d, range) {
     ],
     trend: Array.isArray(t.trend) ? t.trend.map((r) => ({ date: r.date, current: r.current })) : [],
     channels: (t.acquisition || []).map((a) => ({ l: a.channel, v: a.users })),
-    topExperiences: (c.byExperience || []).map((x) => ({ name: x.name, slug: "", views: x.views ?? "—", bookings: x.bookings, conv: x.conv ?? "—" })),
-    topDestinations: (c.byDestination || []).map((x) => ({ name: x.name, views: x.bookings })),
-    topHosts: t.topHosts || [],       // populated once backend provides it
-    topContent: t.topContent || [],   // populated once backend provides it
+    // Prefer GA4 top-by-views lists (backend data.top); fall back to booking-based.
+    topExperiences: (top.experiences && top.experiences.length)
+      ? top.experiences.map((x) => ({ name: x.name, slug: x.slug || "", views: x.views, bookings: "—", conv: "—" }))
+      : (c.byExperience || []).map((x) => ({ name: x.name, slug: "", views: x.views ?? "—", bookings: x.bookings, conv: x.conv ?? "—" })),
+    topDestinations: (top.destinations && top.destinations.length)
+      ? top.destinations.map((x) => ({ name: x.name, views: x.views }))
+      : (c.byDestination || []).map((x) => ({ name: x.name, views: x.bookings })),
+    topHosts: (top.hosts || []).map((x) => ({ name: x.name, slug: x.slug || "", views: x.views, experiences: "—" })),
+    topContent: (top.blogs || []).map((x) => ({ name: x.name, slug: x.slug || "", views: x.views })),
     issues: [],                        // SEO issues live on the SEO Audit tab
     _range: range,
   };

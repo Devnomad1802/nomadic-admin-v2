@@ -48,10 +48,14 @@ t("conversions: funnel preserved when tracking connected", () => {
 });
 
 // --- Indexing: dedupe handled upstream; submitted counted, not "unique pages" ---
-t("indexing sums SUBMITTED urls, labels them as submitted (not unique)", () => {
-  const out = M.mapIndexing([{ path: "/sitemap.xml", submitted: 22, errors: 0, warnings: 0, lastRead: "2026-11-29" }]);
-  assert.equal(out.kpis.find((k) => k.key === "sub").value, "22");
-  assert.match(out.kpis.find((k) => k.key === "sub").def, /not a unique-page count/);
+t("indexing sums SUBMITTED urls; unique inventory de-duplicated; handles both shapes", () => {
+  // legacy array shape
+  const a = M.mapIndexing([{ path: "/sitemap.xml", submitted: 22, errors: 0, warnings: 0, lastRead: "2026-11-29" }]);
+  assert.equal(a.kpis.find((k) => k.key === "sub").value, "22");
+  assert.equal(a.kpis.find((k) => k.key === "unique").value, "—"); // no inventory → not fabricated
+  // new {sitemaps, inventory} shape — two sitemaps of 22 each, 22 unique after dedupe
+  const b = M.mapIndexing({ sitemaps: [{ path: "/sitemap.xml", submitted: 22 }, { path: "/sitemap.xml", submitted: 22 }], inventory: { uniquePaths: 22 } });
+  assert.equal(b.kpis.find((k) => k.key === "unique").value, "22"); // not 44
 });
 
 // --- Performance: score chips; schema required ---
