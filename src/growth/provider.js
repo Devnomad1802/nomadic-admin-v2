@@ -16,9 +16,14 @@
 import { useEffect, useMemo, useState } from "react";
 import * as demo from "./demoData.js";
 
-// Master switch. While true, all sections resolve from demo fixtures.
-// A real deployment sets this false and wires LIVE_SOURCES per section.
-export const GROWTH_DEMO = true;
+// Module mode.
+//  - "demo":       every section resolves from labeled demo fixtures (review layouts).
+//  - "production": demo is NEVER shown. A section with no wired/healthy live
+//                  source renders an honest unavailable/configuration state —
+//                  it never silently falls back to mock data, and distinguishes
+//                  "unavailable" from a real zero.
+export const GROWTH_MODE = "demo"; // flip to "production" once live sources are wired
+export const GROWTH_DEMO = GROWTH_MODE === "demo"; // back-compat alias
 
 // section key -> demo fixture
 const DEMO_SOURCES = {
@@ -77,6 +82,14 @@ export function useGrowthData(section, { range } = {}) {
           // NEVER mislabel demo as live — surface the failure instead.
           setState({ data: null, source: "live", available: false, lastUpdated: null, loading: false, error: err?.message || "Live source error" });
         });
+    } else if (GROWTH_MODE === "production") {
+      // Production with no healthy live source: honest unavailable state.
+      // No demo substitution, and "unavailable" is NOT a zero.
+      const t = setTimeout(() => {
+        if (!alive) return;
+        setState({ data: null, source: "live", available: false, lastUpdated: null, loading: false, error: null });
+      }, 60);
+      return () => { alive = false; clearTimeout(t); };
     } else {
       // Demo path. Small timeout mimics async so loading states are exercised.
       const t = setTimeout(() => {
@@ -112,16 +125,31 @@ export function sourceLabel(source, available) {
 }
 
 // Normalize an integration status into { label, tone } — never "Connected"
-// unless genuinely verified upstream.
+// unless a live API response has actually been verified upstream.
+// Phase 2: the real setup is "credentials configured, server verification
+// pending", so the default statuses are *_pending, NOT connected.
 export function integrationStatus(status) {
   switch (status) {
-    case "connected":      return { label: "Connected", tone: "ok" };
-    case "stale":          return { label: "Stale · re-auth", tone: "warn" };
-    case "auth_pending":   return { label: "Auth pending", tone: "warn" };
-    case "not_configured": return { label: "Not configured", tone: "mut" };
-    case "error":          return { label: "Error", tone: "err" };
-    default:               return { label: "Configuration pending", tone: "mut" };
+    case "connected":         return { label: "Connected", tone: "ok" };        // only after a verified live response
+    case "configured_pending":return { label: "Configured · verification pending", tone: "warn" };
+    case "backend_pending":   return { label: "Existing backend · reporting verification pending", tone: "warn" };
+    case "stale":             return { label: "Stale · re-auth", tone: "warn" };
+    case "auth_error":        return { label: "Authentication error", tone: "err" };
+    case "permission_error":  return { label: "Permission error", tone: "err" };
+    case "quota_error":       return { label: "Quota exceeded", tone: "err" };
+    case "not_configured":    return { label: "Not configured", tone: "mut" };
+    default:                  return { label: "Configuration pending", tone: "mut" };
   }
+}
+
+// Honest result for a Test Connection / Sync Now action while no backend exists.
+// Returns a message the UI shows verbatim — it never reports success.
+export function runIntegrationAction(kind, name) {
+  return {
+    ok: false,
+    pending: true,
+    message: `${kind} for "${name}" is not available yet — backend verification is not implemented in this phase. No live call was made.`,
+  };
 }
 
 export function useMemoRange(initial = "28d") {

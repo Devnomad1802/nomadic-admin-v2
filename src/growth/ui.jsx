@@ -15,8 +15,8 @@ import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import {
-  ResponsiveContainer, AreaChart, Area, BarChart, Bar, XAxis, YAxis,
-  CartesianGrid, Tooltip as RTooltip, Cell,
+  ResponsiveContainer, AreaChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis,
+  CartesianGrid, Tooltip as RTooltip, Legend, Cell,
 } from "recharts";
 import { GX, gxCard } from "./theme.js";
 import { RANGE_OPTIONS, sourceLabel } from "./provider.js";
@@ -113,7 +113,7 @@ export function GrowthHeader({ title, subtitle, range, onRange, source, availabl
         )}
         {lastUpdated && (
           <Typography sx={{ fontSize: 11.5, color: GX.grayDim, whiteSpace: "nowrap" }}>
-            Synced {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+            {source === "live" && available ? "Synced" : "Demo loaded"} {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
           </Typography>
         )}
         <Tooltip title="Refresh"><span>
@@ -153,12 +153,51 @@ export function TrendChart({ data = [], height = 220, color = GX.rust, label = "
   );
 }
 
+// Dated series with current vs previous period, legend, axis unit.
+export function DatedTrend({ data = [], height = 240, color = GX.rust, unit = "", compare = true, name = "Current" }) {
+  const fmt = (d) => { try { return new Date(d).toLocaleDateString([], { month: "short", day: "numeric" }); } catch { return d; } };
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <LineChart data={data} margin={{ top: 8, right: 12, left: -6, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke={GX.line} />
+        <XAxis dataKey="date" tickFormatter={fmt} tick={{ fontSize: 10.5, fill: GX.grayDim }} axisLine={false} tickLine={false} minTickGap={24} />
+        <YAxis tick={{ fontSize: 11, fill: GX.grayDim }} axisLine={false} tickLine={false} width={52}
+          label={unit ? { value: unit, angle: -90, position: "insideLeft", offset: 12, style: { fontSize: 10, fill: GX.grayDim } } : undefined} />
+        <RTooltip labelFormatter={fmt} contentStyle={{ borderRadius: 10, border: `1px solid ${GX.line2}`, fontSize: 12 }} />
+        <Legend wrapperStyle={{ fontSize: 11.5 }} />
+        <Line type="monotone" dataKey="current" name={name} stroke={color} strokeWidth={2.2} dot={false} />
+        {compare && <Line type="monotone" dataKey="previous" name="Previous period" stroke={GX.grayDim} strokeWidth={1.5} strokeDasharray="4 4" dot={false} />}
+      </LineChart>
+    </ResponsiveContainer>
+  );
+}
+
+// Metric selector buttons -> returns active key.
+export function MetricSelector({ metrics, active, onChange }) {
+  return (
+    <ToggleButtonGroup exclusive size="small" value={active} onChange={(_, v) => v && onChange(v)}>
+      {metrics.map((m) => (
+        <ToggleButton key={m.key} value={m.key} sx={{ textTransform: "none", fontSize: 12.5, px: 1.5 }}>{m.label}</ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+}
+
+export function SelectFilter({ label, value, onChange, options, width = 150 }) {
+  return (
+    <TextField select size="small" label={label} value={value} onChange={(e) => onChange(e.target.value)}
+      sx={{ minWidth: width, "& .MuiOutlinedInput-root": { borderRadius: "10px", fontSize: 13 } }}>
+      {options.map((o) => <MenuItem key={o.value ?? o} value={o.value ?? o} sx={{ fontSize: 13 }}>{o.label ?? o}</MenuItem>)}
+    </TextField>
+  );
+}
+
 export function BarsChart({ data = [], height = 220, keyLabel = "l", keyValue = "v", colorByTone = false }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+      <BarChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 4 }}>
         <CartesianGrid vertical={false} stroke={GX.line} />
-        <XAxis dataKey={keyLabel} tick={{ fontSize: 11, fill: GX.grayDim }} axisLine={false} tickLine={false} />
+        <XAxis dataKey={keyLabel} interval={0} tick={{ fontSize: 10.5, fill: GX.grayDim }} axisLine={false} tickLine={false} height={28} />
         <YAxis tick={{ fontSize: 11, fill: GX.grayDim }} axisLine={false} tickLine={false} width={44} />
         <RTooltip cursor={{ fill: GX.shell }} contentStyle={{ borderRadius: 10, border: `1px solid ${GX.line2}`, fontSize: 12 }} />
         <Bar dataKey={keyValue} radius={[6, 6, 0, 0]} fill={GX.rust} maxBarSize={44}>
@@ -251,6 +290,19 @@ export function ErrorState({ message = "Something went wrong", onRetry }) {
         Live source failed. Demo data is not substituted for a failed live call.
       </Typography>
       {onRetry && <Button size="small" onClick={onRetry} sx={{ mt: 1.5, textTransform: "none", color: GX.rust }}>Retry</Button>}
+    </Box>
+  );
+}
+
+// Production mode, no healthy source: honest, distinct from a real zero.
+export function UnavailableState({ what = "This report" }) {
+  return (
+    <Box sx={{ ...gxCard, textAlign: "center", py: 5 }}>
+      <InfoOutlinedIcon sx={{ fontSize: 28, color: GX.gray }} />
+      <Typography sx={{ fontSize: 15, fontWeight: 700, color: GX.ink, mt: 1 }}>Data unavailable</Typography>
+      <Typography sx={{ fontSize: 12.5, color: GX.gray, mt: 0.5 }}>
+        {what} has no connected live source yet. This is "unavailable" — not zero. Connect the provider to see real data.
+      </Typography>
     </Box>
   );
 }
