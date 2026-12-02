@@ -12,6 +12,7 @@ import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { useNavigate } from "react-router-dom";
 import { GX, gxCard } from "./theme.js";
 import { useGrowthData, integrationStatus, runIntegrationAction, GROWTH_MODE } from "./provider.js";
+import { liveActions } from "./growthApi.js";
 import {
   GrowthHeader, Kpi, SectionCard, DatedTrend, BarsChart, Funnel, StatusChip, MetricSelector, SelectFilter,
   IntegrationCard, SearchableTable, LoadingSkeleton, EmptyState, ErrorState, ConfigPending, UnavailableState,
@@ -429,27 +430,39 @@ export function PerformancePage() {
   const [sel, setSel] = useState("/experiences");
   const [custom, setCustom] = useState("");
   const [customErr, setCustomErr] = useState("");
-  const [snack, setSnack] = useState(false);
+  const [snack, setSnack] = useState("");
   const [diag, setDiag] = useState(null);
+  const [liveResult, setLiveResult] = useState(null);
+  const [running, setRunning] = useState(false);
   const scoreTone = { ok: GX.green, warn: GX.amber, err: "#B42318", mut: GX.gray };
+  const isLive = GROWTH_MODE === "production";
 
-  const runAudit = () => {
-    let target = sel;
-    if (custom) {
-      try { new URL(custom.startsWith("http") ? custom : `https://www.nomadictownies.com${custom}`); setCustomErr(""); target = custom; }
-      catch { setCustomErr("Enter a valid URL or path."); return; }
-    }
-    setSnack(true); // honest: no live PageSpeed call this phase
+  const fullUrl = (v) => (v.startsWith("http") ? v : `https://www.nomadictownies.com${v.startsWith("/") ? v : "/" + v}`);
+  const runAudit = async () => {
+    let target = fullUrl(custom || sel);
+    try { new URL(target); setCustomErr(""); } catch { setCustomErr("Enter a valid URL or path."); return; }
+    if (!isLive) { setSnack("Audit queued in demo — no live PageSpeed call is made in demo mode."); return; }
+    // PageSpeed runs ONLY on this explicit action (never on load/filter change).
+    setRunning(true); setLiveResult(null);
+    try {
+      const res = await liveActions.runPerformanceAudit(target, strategy);
+      if (res.available === false) setSnack(res.message || "PageSpeed unavailable.");
+      else setLiveResult(res.data);
+    } catch (e) { setSnack(`PageSpeed audit failed: ${e.message}`); }
+    finally { setRunning(false); }
   };
 
   return (
-    <Page section="performance" title="Site Performance" subtitle="PageSpeed Insights (lab) · CrUX (field) kept separate" range={range} setRange={setRange}>
-      {(d) => (
+    <Page section="performance" title="Site Performance" subtitle="PageSpeed Insights (lab) · CrUX (field) kept separate · audits run on demand" range={range} setRange={setRange}>
+      {(data) => {
+        const d = liveResult || data; // live audit result overrides the shell
+        return (
         <>
           <SectionCard title="Run audit" sx={{ mb: 2 }}>
             <Grid container spacing={1.5} alignItems="flex-start">
               <Grid item xs={12} sm={4}>
-                <SelectFilter label="Known URL" value={sel} onChange={setSel} width="100%" options={d.urls.map((u) => ({ value: u, label: u }))} />
+                <SelectFilter label="Known URL" value={sel} onChange={setSel} width="100%"
+                  options={(d.urls && d.urls.length ? d.urls : ["/", "/experiences", "/hosts", "/destinations"]).map((u) => ({ value: u, label: u }))} />
               </Grid>
               <Grid item xs={12} sm={4}>
                 <TextField size="small" fullWidth label="…or custom URL / path" value={custom} error={!!customErr} helperText={customErr}
@@ -462,13 +475,13 @@ export function PerformancePage() {
                     <ToggleButton value="mobile" sx={{ textTransform: "none", fontSize: 13 }}>Mobile</ToggleButton>
                     <ToggleButton value="desktop" sx={{ textTransform: "none", fontSize: 13 }}>Desktop</ToggleButton>
                   </ToggleButtonGroup>
-                  <Button variant="contained" disableElevation onClick={runAudit}
-                    sx={{ textTransform: "none", bgcolor: GX.rust, borderRadius: "10px", "&:hover": { bgcolor: GX.rustDeep } }}>Run</Button>
+                  <Button variant="contained" disableElevation onClick={runAudit} disabled={running}
+                    sx={{ textTransform: "none", bgcolor: GX.rust, borderRadius: "10px", "&:hover": { bgcolor: GX.rustDeep } }}>{running ? "Running…" : "Run"}</Button>
                 </Stack>
               </Grid>
             </Grid>
             <Typography sx={{ fontSize: 11.5, color: GX.grayDim, mt: 1 }}>
-              Tested: <b>{d.lastAudit.url}</b> ({d.lastAudit.strategy}) · last audit {d.lastAudit.at}. Live PageSpeed runs after backend auth.
+              Tested: <b>{d.lastAudit?.url || "—"}</b> ({d.lastAudit?.strategy || strategy}) · last audit {d.lastAudit?.at || "—"}. {isLive ? "Audits run on demand (not on page load)." : "Demo results shown."}
             </Typography>
           </SectionCard>
 
@@ -541,13 +554,12 @@ export function PerformancePage() {
           <DetailDrawer open={!!diag} onClose={() => setDiag(null)} title={diag?.title || ""}>
             {diag && <Stack spacing={1.25}><KV k="Impact" v={diag.sub} /><Typography sx={{ fontSize: 13, color: GX.ink }}>{diag.detail}</Typography></Stack>}
           </DetailDrawer>
-          <Snackbar open={snack} autoHideDuration={4000} onClose={() => setSnack(false)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
-            <Alert severity="info" variant="filled" onClose={() => setSnack(false)} sx={{ fontSize: 13 }}>
-              Audit queued in demo — no live PageSpeed call is made this phase.
-            </Alert>
+          <Snackbar open={!!snack} autoHideDuration={5000} onClose={() => setSnack("")} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+            <Alert severity="info" variant="filled" onClose={() => setSnack("")} sx={{ fontSize: 13 }}>{snack}</Alert>
           </Snackbar>
         </>
-      )}
+        );
+      }}
     </Page>
   );
 }
@@ -560,22 +572,40 @@ export function ConversionsPage() {
       {(d) => (
         <>
           <Grid container spacing={2} sx={{ mb: 2.5 }}>
-            {Object.entries(d.rates).map(([k, r]) => (
-              <Grid item xs={12} sm={4} key={k}>
-                <Tooltip title={r.def} arrow placement="top"><Box>
-                  <Kpi label={r.label} value={`${((r.num / r.den) * 100).toFixed(2)}%`} note={`${r.num.toLocaleString()} ÷ ${r.den.toLocaleString()}`} />
-                </Box></Tooltip>
-              </Grid>
-            ))}
+            {Object.entries(d.rates || {}).map(([k, r]) => {
+              // demo shape has num/den (real denominators); live shape has a
+              // precomputed value (denominator not reconstructed from a ratio).
+              const value = r.value != null
+                ? r.value
+                : (typeof r.num === "number" && r.den ? `${((r.num / r.den) * 100).toFixed(2)}%` : "—");
+              const note = r.den
+                ? `${r.num.toLocaleString()} ÷ ${r.den.toLocaleString()}`
+                : (r.count != null ? `${r.count.toLocaleString()} confirmed` : r.def);
+              return (
+                <Grid item xs={12} sm={4} key={k}>
+                  <Tooltip title={r.def} arrow placement="top"><Box>
+                    <Kpi label={r.label} value={value} note={note} />
+                  </Box></Tooltip>
+                </Grid>
+              );
+            })}
           </Grid>
           <KpiGrid items={d.kpis} cols={4} />
           <Grid container spacing={2}>
             <Grid item xs={12} md={7}>
               <SectionCard title="Booking funnel (single attributable cohort)">
-                <Funnel stages={d.funnel} />
-                <Typography sx={{ fontSize: 11.5, color: GX.grayDim, mt: 1.5 }}>
-                  One cohort, stage events: {d.funnel.map((s) => s.event).join(" → ")}. Confirmed payment is backend-authoritative.
-                </Typography>
+                {Array.isArray(d.funnel) && d.funnel.length ? (
+                  <>
+                    <Funnel stages={d.funnel} />
+                    <Typography sx={{ fontSize: 11.5, color: GX.grayDim, mt: 1.5 }}>
+                      One cohort, stage events: {d.funnel.map((s) => s.event).join(" → ")}. Confirmed payment is backend-authoritative.
+                    </Typography>
+                  </>
+                ) : (
+                  <Typography sx={{ fontSize: 13, color: GX.gray }}>
+                    Funnel tracking is not configured yet, so stage percentages are not shown (no fabricated funnel). Confirmed bookings above are backend-authoritative.
+                  </Typography>
+                )}
               </SectionCard>
             </Grid>
             <Grid item xs={12} md={5}>
@@ -767,6 +797,23 @@ export function SeoAuditPage() {
 export function IntegrationsPage() {
   const [range, setRange] = useState(undefined);
   const [snack, setSnack] = useState("");
+  const isLive = GROWTH_MODE === "production";
+  const slugFor = (name) => {
+    const n = name.toLowerCase();
+    if (n.includes("analytics")) return "analytics";
+    if (n.includes("search")) return "search";
+    if (n.includes("pagespeed")) return "pagespeed";
+    if (n.includes("crux")) return "crux";
+    if (n.includes("booking")) return "booking";
+    return n.split(" ")[0];
+  };
+  const testConn = async (name) => {
+    if (!isLive) { setSnack(runIntegrationAction("Test connection", name).message); return; }
+    try {
+      const r = await liveActions.testIntegration(slugFor(name));
+      setSnack(`${r.provider || name}: ${r.verified ? "verified connected" : (r.status || "not verified")}${r.lastSync ? ` · ${new Date(r.lastSync).toLocaleString()}` : ""}`);
+    } catch (e) { setSnack(`${name}: ${e.message}`); }
+  };
   return (
     <Page section="integrations" title="Integrations" subtitle="No 'Connected' without a verified live API response" range={range} setRange={setRange}>
       {(list) => (
@@ -778,8 +825,8 @@ export function IntegrationsPage() {
               return (
                 <Grid item xs={12} sm={6} md={4} key={it.name}>
                   <IntegrationCard name={it.name} purpose={it.purpose} statusLabel={s.label} tone={s.tone}
-                    sync={it.detail}
-                    onTest={() => setSnack(runIntegrationAction("Test connection", it.name).message)} />
+                    sync={it.sync || it.detail}
+                    onTest={() => testConn(it.name)} />
                 </Grid>
               );
             })}
