@@ -17,13 +17,18 @@ import { useEffect, useMemo, useState } from "react";
 import * as demo from "./demoData.js";
 import { liveLoaders } from "./growthApi.js";
 
-// Module mode.
-//  - "demo":       every section resolves from labeled demo fixtures (review layouts).
+// Module mode. Controlled by the Vercel build-time env var VITE_GROWTH_MODE.
+//  - "demo" (default, incl. when the var is unset): every section resolves from
+//    labeled demo fixtures (review layouts).
 //  - "production": demo is NEVER shown. A section with no wired/healthy live
-//                  source renders an honest unavailable/configuration state —
-//                  it never silently falls back to mock data, and distinguishes
-//                  "unavailable" from a real zero.
-export const GROWTH_MODE = "demo"; // flip to "production" once live sources are wired
+//    source renders an honest unavailable/configuration state — it never silently
+//    falls back to mock data, and distinguishes "unavailable" from a real zero.
+//
+// Activation is therefore a reversible Vercel env toggle (set VITE_GROWTH_MODE=
+// production + redeploy), NOT a code edit. Anything other than exactly
+// "production" — including unset — stays "demo", so the default is always safe.
+export const GROWTH_MODE =
+  import.meta.env.VITE_GROWTH_MODE === "production" ? "production" : "demo";
 export const GROWTH_DEMO = GROWTH_MODE === "demo"; // back-compat alias
 
 // section key -> demo fixture
