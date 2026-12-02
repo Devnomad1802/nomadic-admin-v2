@@ -56,7 +56,7 @@ const LIVE_SOURCES = {
   indexing: liveLoaders.indexing,
   performance: liveLoaders.performance,
   conversions: liveLoaders.conversions,
-  campaigns: null, // campaign list is loaded via campaignApi in the page when enabled
+  campaigns: liveLoaders.campaigns,
   "seo-audit": liveLoaders["seo-audit"],
   integrations: liveLoaders.integrations,
 };

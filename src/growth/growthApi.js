@@ -1,15 +1,20 @@
-// Live data loaders for the Growth & Marketing module. These call the backend's
+// Live data loaders for the Growth & Marketing module. Call the backend's
 // admin-protected /api/admin/growth endpoints and return the provider envelope
-// { available, data, status, lastUpdated }. They are wired into LIVE_SOURCES and
-// are INERT until GROWTH_MODE === "production" (see provider.js).
+// { available, data, status, lastUpdated, message }. Wired into LIVE_SOURCES;
+// active only when GROWTH_MODE === "production".
 //
-// Auth + base URL reuse the admin's existing conventions (VITE_API_URL + Bearer
-// token from localStorage). No Google credentials ever reach the browser; the
-// browser only ever talks to our own backend.
+// Contract rules (enforced here + in growthMap.js):
+//  - validate HTTP success before processing the body; preserve the real reason
+//  - require a valid backend envelope + expected schema; malformed ≠ connected
+//  - never fabricate a lastUpdated timestamp (null unless the backend gives one)
+//  - never substitute demo data or a mismatched shape (GrowthBoundary backstops)
+//  - PageSpeed is NEVER auto-run on load/filter change — manual action only
 import { baseUrl } from "../Redux/utils/api.js";
+import * as M from "./growthMap.js";
 
 const GROWTH_BASE = `${baseUrl}/admin/growth`;
 
+// Returns { status, ok, json }. Throws only on network failure.
 async function call(path, { method = "GET", body } = {}) {
   const token = localStorage.getItem("token");
   const res = await fetch(`${GROWTH_BASE}${path}`, {
@@ -20,50 +25,102 @@ async function call(path, { method = "GET", body } = {}) {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (res.status === 401 || res.status === 403) throw new Error("Not authorized for Growth reporting");
-  const json = await res.json().catch(() => ({}));
-  return json; // standard envelope: { success, available, status, source, data, lastUpdated }
+  let json = null;
+  try { json = await res.json(); } catch { /* non-JSON body */ }
+  return { status: res.status, ok: res.ok, json };
 }
 
-// Convert a backend envelope to the provider's expected return. A non-available
-// envelope (pending / error / not-configured) is passed through so the page can
-// show an honest state instead of fabricated data.
-function envelope(json, map) {
-  if (!json || json.available === false) {
-    return { available: false, data: null, status: json?.status || "unavailable", lastUpdated: null, message: json?.message };
+const UNAVAIL = (status, message, data = null) => ({ available: false, data, status, lastUpdated: null, message });
+// Only set lastUpdated from the backend — never fabricate "now".
+const OK = (data, json) => ({ available: true, data, status: json?.status || "connected", lastUpdated: json?.lastUpdated ? new Date(json.lastUpdated) : null });
+
+function statusFromHttp(r) {
+  if (r.status === 401 || r.status === 403) return "permission_denied";
+  if (r.status === 429) return "rate_limited";
+  if (r.status >= 500) return "temporarily_unavailable";
+  return "temporarily_unavailable";
+}
+
+// Fetch → validate HTTP → validate envelope → map. Any failure = honest unavailable.
+async function section(fetcher, mapper) {
+  let r;
+  try { r = await fetcher(); }
+  catch (e) { return UNAVAIL("temporarily_unavailable", `Request failed: ${e.message}`); }
+  if (!r.ok) return UNAVAIL(statusFromHttp(r), r.json?.message || `HTTP ${r.status}`);
+  const env = r.json;
+  if (!env || typeof env !== "object") return UNAVAIL("temporarily_unavailable", "Empty or non-JSON response");
+  // A valid backend envelope reports availability + status explicitly.
+  if (env.available === false) return UNAVAIL(env.status || "verification_pending", env.message || null);
+  try { return OK(mapper(env.data, env), env); }
+  catch (e) {
+    // Malformed success body: do NOT classify as connected.
+    return UNAVAIL("temporarily_unavailable", `Live response schema unexpected: ${e.message}`);
   }
-  const data = map ? map(json.data) : json.data;
-  return { available: true, data, status: json.status || "connected", lastUpdated: json.lastUpdated ? new Date(json.lastUpdated) : new Date() };
 }
-
-// Backend GA4 kpis come as an object of metric→number; adapt to the page's KPI
-// cards. Field reconciliation is verified at enablement (see docs).
-const n = (v) => (typeof v === "number" ? v.toLocaleString() : v ?? "—");
 
 export const liveLoaders = {
-  overview: async () => envelope(await call("/overview")),
-  traffic: async ({ range } = {}) => envelope(await call(`/traffic?range=${range || "28d"}`)),
-  realtime: async () => envelope(await call("/traffic/realtime")),
-  search: async ({ range } = {}) => envelope(await call(`/search?range=${range || "28d"}`)),
-  indexing: async () => envelope(await call("/indexing/sitemaps")),
-  performance: async ({ url, strategy } = {}) =>
-    envelope(await call("/performance/audit", { method: "POST", body: { url, strategy } })),
-  conversions: async ({ range } = {}) => envelope(await call(`/conversions?range=${range || "28d"}`)),
-  "seo-audit": async () => envelope(await call("/seo-audit/issues")),
+  overview: ({ range } = {}) =>
+    section(() => call(`/overview?range=${range || "28d"}`), (d) => M.mapOverview(d, range)),
+  traffic: async ({ range } = {}) => {
+    let rt = null;
+    try { const r = await call("/traffic/realtime"); if (r.ok && r.json?.available !== false) rt = r.json.data; } catch { /* optional */ }
+    return section(() => call(`/traffic?range=${range || "28d"}`), (d) => M.mapTraffic(d, rt));
+  },
+  search: ({ range } = {}) => section(() => call(`/search?range=${range || "28d"}`), M.mapSearch),
+  indexing: () => section(() => call("/indexing/sitemaps"), M.mapIndexing),
+  conversions: ({ range } = {}) => section(() => call(`/conversions?range=${range || "28d"}`), M.mapConversions),
+  "seo-audit": () => section(() => call("/seo-audit/issues"), M.mapSeoAudit),
+  campaigns: () => section(() => call("/campaigns"), (data, env) => M.mapCampaigns(env)),
+
+  // PageSpeed must NOT auto-run (quota + cost). On load we return an empty,
+  // available shell so the page shows its Run form; the page triggers the actual
+  // audit on an explicit button click (liveActions.runPerformanceAudit).
+  performance: () => Promise.resolve({
+    available: true, status: "ready", lastUpdated: null,
+    data: { urls: [], lastAudit: { url: "—", strategy: "mobile", at: "—" }, scores: [], labMetrics: [], fieldAvailable: false, field: [], diagnostics: [], comparison: [], manual: true },
+  }),
+
   integrations: async () => {
-    const json = await call("/integrations");
-    // integrations returns { success, data: [...] } (always available)
-    return { available: true, data: json.data, status: "connected", lastUpdated: new Date() };
+    let r;
+    try { r = await call("/integrations"); } catch (e) { return UNAVAIL("temporarily_unavailable", e.message); }
+    if (!r.ok) return UNAVAIL(statusFromHttp(r), r.json?.message || `HTTP ${r.status}`);
+    const list = (r.json?.data || []).map((it) => ({
+      name: it.name, purpose: it.purpose, status: M.mapIntegrationStatus(it.status),
+      // real sync timestamp only; never fabricate one
+      sync: it.lastSync ? `Last sync ${new Date(it.lastSync).toLocaleString()}` : (it.detail || "Verification pending"),
+    }));
+    return { available: true, data: list, status: "connected", lastUpdated: null };
   },
 };
 
-// Stateless UTM preview + campaign CRUD (used once live campaigns are enabled).
+// On-demand actions (live mode): return the raw backend result for the page to handle.
+export const liveActions = {
+  runPerformanceAudit: async (url, strategy) => {
+    const r = await call("/performance/audit", { method: "POST", body: { url, strategy } });
+    if (!r.ok) throw new Error(r.json?.message || `HTTP ${r.status}`);
+    if (r.json?.available === false) return { available: false, message: r.json.message, status: r.json.status };
+    return { available: true, data: M.mapPerformance(r.json.data), status: r.json.status };
+  },
+  inspectUrl: async (url) => {
+    const r = await call("/indexing/inspect", { method: "POST", body: { url } });
+    if (!r.ok) throw new Error(r.json?.message || `HTTP ${r.status}`);
+    return r.json;
+  },
+  testIntegration: async (provider) => {
+    const r = await call(`/integrations/${provider}/test`, { method: "POST" });
+    if (!r.ok) throw new Error(r.json?.message || `HTTP ${r.status}`);
+    return r.json; // { success, provider, status, verified, lastSync }
+  },
+  runSeoAudit: async (urls) => {
+    const r = await call("/seo-audit/run", { method: "POST", body: { urls } });
+    if (!r.ok) throw new Error(r.json?.message || `HTTP ${r.status}`);
+    return r.json;
+  },
+};
+
 export const campaignApi = {
   buildUrl: (payload) => call("/campaigns/build-url", { method: "POST", body: payload }),
   list: (q = "") => call(`/campaigns${q}`),
   create: (payload) => call("/campaigns", { method: "POST", body: payload }),
   update: (id, payload) => call(`/campaigns/${id}`, { method: "PATCH", body: payload }),
-  inspect: (url) => call("/indexing/inspect", { method: "POST", body: { url } }),
-  runAudit: (urls) => call("/seo-audit/run", { method: "POST", body: { urls } }),
-  testIntegration: (provider) => call(`/integrations/${provider}/test`, { method: "POST" }),
 };
