@@ -15,6 +15,7 @@
 //  - a disconnected integration returns available:false => "configuration pending"
 import { useEffect, useMemo, useState } from "react";
 import * as demo from "./demoData.js";
+import { liveLoaders } from "./growthApi.js";
 
 // Module mode.
 //  - "demo":       every section resolves from labeled demo fixtures (review layouts).
@@ -41,16 +42,18 @@ const DEMO_SOURCES = {
 // section key -> live service loader. null = not yet wired (config pending).
 // Each loader, when added, must return the same shape the page expects and
 // must throw on failure instead of returning demo data.
+// Wired to the backend admin Growth endpoints. INERT while GROWTH_MODE==="demo".
+// Each loader returns an envelope { available, data, status, lastUpdated }.
 const LIVE_SOURCES = {
-  overview: null,
-  traffic: null,
-  search: null,
-  indexing: null,
-  performance: null,
-  conversions: null,
-  campaigns: null,
-  "seo-audit": null,
-  integrations: null,
+  overview: liveLoaders.overview,
+  traffic: liveLoaders.traffic,
+  search: liveLoaders.search,
+  indexing: liveLoaders.indexing,
+  performance: liveLoaders.performance,
+  conversions: liveLoaders.conversions,
+  campaigns: null, // campaign list is loaded via campaignApi in the page when enabled
+  "seo-audit": liveLoaders["seo-audit"],
+  integrations: liveLoaders.integrations,
 };
 
 // Hook consumed by every Growth page.
@@ -73,9 +76,23 @@ export function useGrowthData(section, { range } = {}) {
 
     if (useLive) {
       Promise.resolve(live({ range }))
-        .then((data) => {
+        .then((result) => {
           if (!alive) return;
-          setState({ data, source: "live", available: true, lastUpdated: new Date(), loading: false, error: null });
+          // Loaders return an envelope { available, data, status, lastUpdated }.
+          // An unavailable envelope is an honest pending/error state, NOT an error
+          // and NEVER demo data.
+          if (result && typeof result === "object" && "available" in result) {
+            setState({
+              data: result.available ? result.data : null,
+              source: "live",
+              available: !!result.available,
+              lastUpdated: result.lastUpdated || null,
+              loading: false,
+              error: null,
+            });
+          } else {
+            setState({ data: result, source: "live", available: true, lastUpdated: new Date(), loading: false, error: null });
+          }
         })
         .catch((err) => {
           if (!alive) return;
