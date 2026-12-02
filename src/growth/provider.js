@@ -1,0 +1,137 @@
+// Replaceable data provider for the Growth & Marketing module.
+//
+// TODAY: every section is served from centralized demo fixtures and clearly
+// labeled "Demo data". NO live Google Analytics / Search Console / PageSpeed /
+// CrUX / backend calls are made from this interface phase.
+//
+// LATER: flip a section's entry in LIVE_SOURCES to a real service function
+// (see docs/growth-marketing/data-contracts.md). The page components never
+// change — they read { data, source, lastUpdated, loading, error, available }.
+//
+// Honesty guarantees enforced here:
+//  - demo data is never presented as live (source === "demo" => "Demo data" badge)
+//  - a live source that errors surfaces the error; it NEVER silently falls back
+//    to demo and mislabels it as live
+//  - a disconnected integration returns available:false => "configuration pending"
+import { useEffect, useMemo, useState } from "react";
+import * as demo from "./demoData.js";
+
+// Master switch. While true, all sections resolve from demo fixtures.
+// A real deployment sets this false and wires LIVE_SOURCES per section.
+export const GROWTH_DEMO = true;
+
+// section key -> demo fixture
+const DEMO_SOURCES = {
+  overview: demo.overview,
+  traffic: demo.traffic,
+  search: demo.search,
+  indexing: demo.indexing,
+  performance: demo.performance,
+  conversions: demo.conversions,
+  campaigns: demo.campaigns,
+  "seo-audit": demo.seoAudit,
+  integrations: demo.integrations,
+};
+
+// section key -> live service loader. null = not yet wired (config pending).
+// Each loader, when added, must return the same shape the page expects and
+// must throw on failure instead of returning demo data.
+const LIVE_SOURCES = {
+  overview: null,
+  traffic: null,
+  search: null,
+  indexing: null,
+  performance: null,
+  conversions: null,
+  campaigns: null,
+  "seo-audit": null,
+  integrations: null,
+};
+
+// Hook consumed by every Growth page.
+export function useGrowthData(section, { range } = {}) {
+  const [state, setState] = useState({
+    data: null,
+    source: "demo",       // "demo" | "live"
+    available: false,     // is a real/usable source connected?
+    lastUpdated: null,
+    loading: true,
+    error: null,
+  });
+
+  useEffect(() => {
+    let alive = true;
+    setState((s) => ({ ...s, loading: true, error: null }));
+
+    const live = LIVE_SOURCES[section];
+    const useLive = !GROWTH_DEMO && typeof live === "function";
+
+    if (useLive) {
+      Promise.resolve(live({ range }))
+        .then((data) => {
+          if (!alive) return;
+          setState({ data, source: "live", available: true, lastUpdated: new Date(), loading: false, error: null });
+        })
+        .catch((err) => {
+          if (!alive) return;
+          // NEVER mislabel demo as live — surface the failure instead.
+          setState({ data: null, source: "live", available: false, lastUpdated: null, loading: false, error: err?.message || "Live source error" });
+        });
+    } else {
+      // Demo path. Small timeout mimics async so loading states are exercised.
+      const t = setTimeout(() => {
+        if (!alive) return;
+        setState({
+          data: DEMO_SOURCES[section] ?? null,
+          source: "demo",
+          available: false,       // demo is not a connected live source
+          lastUpdated: new Date(),
+          loading: false,
+          error: null,
+        });
+      }, 120);
+      return () => { alive = false; clearTimeout(t); };
+    }
+
+    return () => { alive = false; };
+  }, [section, range]);
+
+  return state;
+}
+
+// Static helper for non-hook consumers (e.g. the overview integration strip).
+export function getDemo(section) {
+  return DEMO_SOURCES[section] ?? null;
+}
+
+// Human label for a data source — pages show this verbatim.
+export function sourceLabel(source, available) {
+  if (source === "live" && available) return "Live data";
+  if (source === "live" && !available) return "Source error";
+  return "Demo data";
+}
+
+// Normalize an integration status into { label, tone } — never "Connected"
+// unless genuinely verified upstream.
+export function integrationStatus(status) {
+  switch (status) {
+    case "connected":      return { label: "Connected", tone: "ok" };
+    case "stale":          return { label: "Stale · re-auth", tone: "warn" };
+    case "auth_pending":   return { label: "Auth pending", tone: "warn" };
+    case "not_configured": return { label: "Not configured", tone: "mut" };
+    case "error":          return { label: "Error", tone: "err" };
+    default:               return { label: "Configuration pending", tone: "mut" };
+  }
+}
+
+export function useMemoRange(initial = "28d") {
+  return useState(initial);
+}
+
+export const RANGE_OPTIONS = [
+  { k: "today", label: "Today" },
+  { k: "7d", label: "Last 7 days" },
+  { k: "28d", label: "Last 28 days" },
+  { k: "90d", label: "Last 90 days" },
+  { k: "custom", label: "Custom" },
+];

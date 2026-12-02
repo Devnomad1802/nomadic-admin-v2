@@ -45,6 +45,7 @@ import Payouts from "./Pages/Payouts";
 import Seo from "./Pages/Seo";
 import Settings from "./Pages/Settings";
 import Analytics from "./Pages/Analytics";
+import Growth from "./growth/Growth";
 
 const App = () => {
   const { isLoggedIn } = useSelector((state) => state.users);
@@ -84,6 +85,15 @@ const App = () => {
           <Route exact path="/" element={<ResponsiveDrawer />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/analytics" element={<Analytics />} />
+            <Route path="/growth" element={<Growth />} />
+            <Route path="/growth/traffic" element={<Growth />} />
+            <Route path="/growth/search" element={<Growth />} />
+            <Route path="/growth/indexing" element={<Growth />} />
+            <Route path="/growth/performance" element={<Growth />} />
+            <Route path="/growth/conversions" element={<Growth />} />
+            <Route path="/growth/campaigns" element={<Growth />} />
+            <Route path="/growth/seo-audit" element={<Growth />} />
+            <Route path="/growth/integrations" element={<Growth />} />
             <Route path="/bookings" element={<Bookings />} />
             <Route path="/trip" element={<TripBookings />} />
             <Route path="/trip/addtrip" element={<AddTrip />} />

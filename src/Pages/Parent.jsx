@@ -30,6 +30,10 @@ const array2 = [
     link1: "/analytics",
   },
   {
+    name: "Growth & Marketing",
+    link1: "/growth",
+  },
+  {
     name: "Bookings",
     link1: "/bookings",
   },
