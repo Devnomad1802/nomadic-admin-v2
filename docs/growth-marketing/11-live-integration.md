@@ -18,10 +18,19 @@ so demo behavior is unchanged.
 - `campaignApi` exposes build-url / campaign CRUD / inspect / run-audit / test for
   when live campaigns are enabled.
 
+## Mode toggle (Vercel env)
+`GROWTH_MODE` is driven by the build-time env var **`VITE_GROWTH_MODE`**:
+- unset or anything other than `"production"` → `"demo"` (always-safe default).
+- `"production"` → live mode (no demo; honest unavailable states for unwired/unhealthy sources).
+
+Activation is a reversible Vercel env change + redeploy — not a code edit.
+
 ## Go-live
 1. Deploy + enable the backend (`GROWTH_INTEGRATION_ENABLED=true`) and verify each
    provider returns a real 200 (see backend `deployment-runbook.md`).
-2. Set `GROWTH_MODE = "production"` in `src/growth/provider.js` and deploy the admin.
+2. Set Vercel env `VITE_GROWTH_MODE=production` (production target) on the `admin`
+   project and trigger a production redeploy. To revert: remove the var (or set it
+   to `demo`) and redeploy.
 3. Reconcile live data field shapes with the page shapes (verified at enablement —
    backend `data` shapes are documented in the backend `api.md`). Any field mapping
    gaps are adjusted in `growthApi.js` envelope mappers.
