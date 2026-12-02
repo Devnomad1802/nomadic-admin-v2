@@ -10,6 +10,7 @@ import {
   OverviewPage, TrafficPage, SearchPage, IndexingPage, PerformancePage,
   ConversionsPage, CampaignsPage, SeoAuditPage, IntegrationsPage,
 } from "./pages.jsx";
+import GrowthBoundary from "./GrowthBoundary.jsx";
 
 const TABS = [
   { path: "/growth", label: "Overview", Comp: OverviewPage },
@@ -54,7 +55,9 @@ export default function Growth() {
         {TABS.map((t) => <Tab key={t.path} label={t.label} />)}
       </Tabs>
 
-      <Active />
+      <GrowthBoundary resetKey={current.path}>
+        <Active />
+      </GrowthBoundary>
     </Box>
   );
 }
