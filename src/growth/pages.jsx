@@ -69,6 +69,10 @@ const sevTone = { high: "err", med: "warn", low: "mut" };
 export function OverviewPage() {
   const [range, setRange] = useState("28d");
   const nav = useNavigate();
+  // Real integration health — same source as the Integrations page (no hardcoded
+  // stub), so Overview and Integrations never contradict each other.
+  const ih = useGrowthData("integrations");
+  const integrations = Array.isArray(ih.data) ? ih.data : [];
   return (
     <Page section="overview" title="Growth Overview" subtitle="Acquisition, search visibility & conversion · current vs previous period" range={range} setRange={setRange}>
       {(d) => (
@@ -130,8 +134,12 @@ export function OverviewPage() {
             <Grid item xs={12} md={6}>
               <SectionCard title="Integration health" action={<LinkMore onClick={() => nav("/growth/integrations")} />}>
                 <Stack spacing={1}>
-                  {d.issues && null}
-                  {integrationHealth().map((it) => {
+                  {integrations.length === 0 && (
+                    <Typography sx={{ fontSize: 12.5, color: GX.grayDim }}>
+                      {ih.loading ? "Loading integration status…" : "Integration status unavailable."}
+                    </Typography>
+                  )}
+                  {integrations.map((it) => {
                     const s = integrationStatus(it.status);
                     return (
                       <Stack key={it.name} direction="row" justifyContent="space-between" alignItems="center">
@@ -176,16 +184,6 @@ function RankTable({ rows, cols }) {
   );
 }
 
-// overview integration strip reads the same honest statuses as the Integrations page
-function integrationHealth() {
-  return [
-    { name: "Google Analytics 4", status: "configured_pending" },
-    { name: "Search Console", status: "configured_pending" },
-    { name: "PageSpeed Insights", status: "configured_pending" },
-    { name: "CrUX", status: "not_configured" },
-    { name: "Booking reporting", status: "backend_pending" },
-  ];
-}
 
 // ---- 2. Traffic -------------------------------------------------------------
 export function TrafficPage() {

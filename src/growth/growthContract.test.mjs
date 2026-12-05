@@ -20,6 +20,14 @@ t("traffic maps GA4 kpis; realtime 0 is a real zero; missing realtime → —", 
   assert.equal(out2.realtime.active, "—"); // missing ≠ zero
 });
 
+// --- GA4 YYYYMMDD dates normalized to ISO + sorted chronologically ---
+t("traffic trend normalizes GA4 YYYYMMDD dates and sorts ascending", () => {
+  const d = { kpis: { activeUsers: 1, sessions: 1 }, trend: [{ date: "20261203", current: 3 }, { date: "20261201", current: 1 }, { date: "20261202", current: 2 }], acquisition: [], devices: [], geoCountry: [], geoCity: [], landing: [] };
+  const out = M.mapTraffic(d, null);
+  assert.deepEqual(out.trend.map((r) => r.date), ["2026-12-01", "2026-12-02", "2026-12-03"]); // valid + sorted
+  assert.deepEqual(out.trend.map((r) => r.current), [1, 2, 3]);
+});
+
 // --- Search (GSC): verified refs clicks 4 / impr 59 / ctr 6.78% / pos 20.19 ---
 t("search maps GSC kpis + splits dated series", () => {
   const d = { kpis: { clicks: 4, impressions: 59, ctr: 0.0678, position: 20.19 }, series: [{ date: "2026-11-02", clicks: 1, impressions: 20, position: 19 }], tabs: { queries: [], pages: [], countries: [], devices: [] } };

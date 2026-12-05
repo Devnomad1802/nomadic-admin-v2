@@ -10,6 +10,19 @@
 export class ShapeError extends Error {}
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+// GA4 returns dates as "YYYYMMDD"; Search Console as "YYYY-MM-DD". Normalize both
+// to "YYYY-MM-DD" so charts never render "Invalid Date".
+const normDate = (d) => {
+  const s = String(d ?? "");
+  if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+  return s;
+};
+// Build a chronologically-sorted dated series {date, current} from rows.
+const datedSeries = (rows, valueKey) =>
+  (Array.isArray(rows) ? rows : [])
+    .map((r) => ({ date: normDate(r.date), current: r[valueKey] }))
+    .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date))
+    .sort((a, b) => a.date.localeCompare(b.date));
 // metric formatting: real number (incl. 0) → localized; missing → "—"
 const n = (v) => (isNum(v) ? v.toLocaleString() : "—");
 const money = (v) => (isNum(v) ? `₹${v.toLocaleString()}` : "—");
@@ -50,7 +63,7 @@ export function mapTraffic(d, realtime) {
     realtime: realtime && isNum(realtime.active)
       ? { active: realtime.active, window: realtime.window || "Last 30 minutes" }
       : { active: "—", window: "Last 30 minutes (unavailable)" },
-    trend: Array.isArray(d.trend) ? d.trend.map((r) => ({ date: r.date, current: r.current })) : [],
+    trend: datedSeries(d.trend, "current"),
     acquisition: d.acquisition || [],
     devices: (d.devices || []).map((x) => ({ ...x, c: x.c || "blue" })),
     geoCountry: d.geoCountry || [],
@@ -71,9 +84,9 @@ export function mapSearch(d) {
       { key: "ctr", label: "CTR", value: pctOf(k.ctr) },
       { key: "pos", label: "Avg. position", value: fixed1(k.position) },
     ],
-    clicksSeries: series.map((r) => ({ date: r.date, current: r.clicks })),
-    imprSeries: series.map((r) => ({ date: r.date, current: r.impressions })),
-    posSeries: series.map((r) => ({ date: r.date, current: r.position })),
+    clicksSeries: datedSeries(series, "clicks"),
+    imprSeries: datedSeries(series, "impressions"),
+    posSeries: datedSeries(series, "position"),
     tabs: d.tabs || { queries: [], pages: [], countries: [], devices: [] },
     opportunityRules: d.opportunityRules || {},
     delayNote: d.delayNote || "Search Console data lags ~2–3 days.",
@@ -192,7 +205,7 @@ export function mapOverview(d, range) {
       { key: "bookings", label: "Confirmed bookings", value: n(c.confirmedBookings), note: "Backend-authoritative" },
       { key: "conv", label: "Session conversion", value: c.rates && isNum(c.rates.session) ? pctOf(c.rates.session) : "—", note: "Bookings ÷ sessions" },
     ],
-    trend: Array.isArray(t.trend) ? t.trend.map((r) => ({ date: r.date, current: r.current })) : [],
+    trend: datedSeries(t.trend, "current"),
     channels: (t.acquisition || []).map((a) => ({ l: a.channel, v: a.users })),
     // Prefer GA4 top-by-views lists (backend data.top); fall back to booking-based.
     topExperiences: (top.experiences && top.experiences.length)
