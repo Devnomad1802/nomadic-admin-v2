@@ -180,8 +180,12 @@ export function useMemoRange(initial = "28d") {
 
 export const RANGE_OPTIONS = [
   { k: "today", label: "Today" },
+  { k: "yesterday", label: "Yesterday" },
+  { k: "2d", label: "Last 2 days" },
+  { k: "3d", label: "Last 3 days" },
   { k: "7d", label: "Last 7 days" },
+  { k: "14d", label: "Last 14 days" },
   { k: "28d", label: "Last 28 days" },
+  { k: "30d", label: "Last 30 days" },
   { k: "90d", label: "Last 90 days" },
-  { k: "custom", label: "Custom" },
 ];

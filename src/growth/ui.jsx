@@ -155,7 +155,7 @@ export function TrendChart({ data = [], height = 220, color = GX.rust, label = "
 
 // Dated series with current vs previous period, legend, axis unit.
 export function DatedTrend({ data = [], height = 240, color = GX.rust, unit = "", compare = true, name = "Current" }) {
-  const fmt = (d) => { try { return new Date(d).toLocaleDateString([], { month: "short", day: "numeric" }); } catch { return d; } };
+  const fmt = (d) => { const t = new Date(d); return isNaN(t) ? String(d ?? "") : t.toLocaleDateString([], { month: "short", day: "numeric" }); };
   return (
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data} margin={{ top: 8, right: 12, left: -6, bottom: 0 }}>
@@ -212,19 +212,23 @@ export function BarsChart({ data = [], height = 220, keyLabel = "l", keyValue = 
 
 // ---- Funnel -----------------------------------------------------------------
 export function Funnel({ stages = [] }) {
-  const max = stages[0]?.n || 1;
+  const max = Number(stages[0]?.n) || 0;
+  const fin = (v) => (Number.isFinite(v) ? v : null);
   return (
     <Stack spacing={1.25}>
       {stages.map((s, i) => {
-        const w = Math.max(6, (s.n / max) * 100);
-        const drop = i > 0 ? (((stages[i - 1].n - s.n) / stages[i - 1].n) * 100).toFixed(0) : null;
+        const n = Number(s.n) || 0;
+        const w = max > 0 ? Math.max(6, (n / max) * 100) : 6; // never divide by 0
+        const prev = Number(stages[i - 1]?.n) || 0;
+        const drop = i > 0 && prev > 0 ? fin(((prev - n) / prev) * 100) : null; // guarded
+        const pctLabel = s.pct == null || !Number.isFinite(Number(s.pct)) ? "—" : `${s.pct}%`;
         return (
           <Box key={s.stage}>
             <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
               <Typography sx={{ fontSize: 13, fontWeight: 600, color: GX.ink }}>{s.stage}</Typography>
               <Typography sx={{ fontSize: 13, color: GX.gray }}>
-                {s.n.toLocaleString()} · {s.pct}%
-                {drop && <span style={{ color: "#B42318", marginLeft: 8 }}>−{drop}%</span>}
+                {n.toLocaleString()} · {pctLabel}
+                {drop != null && <span style={{ color: "#B42318", marginLeft: 8 }}>−{drop.toFixed(0)}%</span>}
               </Typography>
             </Stack>
             <Box sx={{ height: 26, bgcolor: GX.shell, borderRadius: "8px", overflow: "hidden" }}>
