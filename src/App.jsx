@@ -46,6 +46,7 @@ import Seo from "./Pages/Seo";
 import Settings from "./Pages/Settings";
 import Analytics from "./Pages/Analytics";
 import Growth from "./growth/Growth";
+import Careers from "./careers/Careers";
 
 const App = () => {
   const { isLoggedIn } = useSelector((state) => state.users);
@@ -94,6 +95,7 @@ const App = () => {
             <Route path="/growth/campaigns" element={<Growth />} />
             <Route path="/growth/seo-audit" element={<Growth />} />
             <Route path="/growth/integrations" element={<Growth />} />
+            <Route path="/careers" element={<Careers />} />
             <Route path="/bookings" element={<Bookings />} />
             <Route path="/trip" element={<TripBookings />} />
             <Route path="/trip/addtrip" element={<AddTrip />} />

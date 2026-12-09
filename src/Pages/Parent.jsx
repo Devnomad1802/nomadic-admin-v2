@@ -34,6 +34,10 @@ const array2 = [
     link1: "/growth",
   },
   {
+    name: "Careers",
+    link1: "/careers",
+  },
+  {
     name: "Bookings",
     link1: "/bookings",
   },
