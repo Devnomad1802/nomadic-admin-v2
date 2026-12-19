@@ -24,11 +24,16 @@ import {
   generateSeoTitle,
   generateSlug,
 } from "../../utils/seoUtils";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   useGetAllCategoriesQuery,
   useGetAllReviewsQuery,
 } from "../../Redux/services";
+import { useLazyGetDraftQuery } from "../../Redux/services/formDraftsApi";
+import useFormDraft from "../common/useFormDraft";
+import DraftActions from "../common/DraftActions";
+import LeaveDraftDialog from "../common/LeaveDraftDialog";
+import { applyMediaToSnapshot } from "../../utils/draftSnapshot";
 import { useGetAllCouponQuery } from "../../Redux/services/coupenApi";
 import { useGetAllHostsQuery } from "../../Redux/services/hostsApi";
 import { useAddTripMutation } from "../../Redux/services/TripApis";
@@ -775,6 +780,73 @@ const AddTrip = () => {
 
   const [AddTrip] = useAddTripMutation();
 
+  // ── Backend-persisted draft (Save as Draft — survives reload/logout/device) ──
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const resumeDraftId = searchParams.get("draftId");
+  const draft = useFormDraft({ formType: "trip", initialRefId: null });
+  const [getDraftReq] = useLazyGetDraftQuery();
+  const [savedMedia, setSavedMedia] = useState([]);
+  const [leaveDialog, setLeaveDialog] = useState({ open: false, to: null });
+
+  // The full serialisable snapshot for a trip: the main form plus the dynamic
+  // category sections and itinerary days. Async option lists (hosts, coupons,
+  // vendors, reviews) are NOT part of the snapshot — they reload on their own.
+  const draftWatch = () => ({ formData, addSection, addDay });
+  const draftLabelFor = () => formData.title || "Untitled trip";
+
+  const handleSaveDraft = async () => {
+    const res = await draft.save(draftWatch(), { label: draftLabelFor(), section: expandedAccordion || "" });
+    if (res?.conflict) { showToast("This draft changed elsewhere. Reload before saving again.", "error"); return res; }
+    if (res?.ok) {
+      setSavedMedia(res.draft?.media || []);
+      showToast(res.failedUploads?.length ? "Draft saved — some files could not be uploaded." : "Draft saved. You can resume it later.", res.failedUploads?.length ? "warning" : "success");
+    } else {
+      showToast(draft.error || "Could not save draft.", "error");
+    }
+    return res;
+  };
+
+  const handleDeleteDraft = async () => {
+    const res = await draft.remove();
+    if (res?.ok) { setSavedMedia([]); showToast("Draft deleted.", "success"); }
+    else showToast(res?.message || "Could not delete draft.", "error");
+  };
+
+  // Track unsaved changes for the Save-as-Draft status + leave warning.
+  useEffect(() => {
+    draft.track(draftWatch());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData, addSection, addDay]);
+
+  // Resume a specific draft when opened from the Drafts tab.
+  useEffect(() => {
+    if (!resumeDraftId) return;
+    let cancelled = false;
+    getDraftReq(resumeDraftId)
+      .unwrap()
+      .then((res) => {
+        if (cancelled) return;
+        const d = res?.data;
+        if (!d) return;
+        const restored = applyMediaToSnapshot(d.data || {}, d.media || []);
+        if (restored.formData) setFormData((prev) => ({ ...prev, ...restored.formData }));
+        if (Array.isArray(restored.addSection)) setAddSection(restored.addSection);
+        if (Array.isArray(restored.addDay)) setAddDay(restored.addDay);
+        setSavedMedia(d.media || []);
+        draft.adopt(d);
+        if (d.lastSection) setExpandedAccordion(d.lastSection);
+        showToast("Draft restored. Re-select any files before the final Save.", "info");
+      })
+      .catch(() => showToast("Could not open that draft.", "error"));
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeDraftId]);
+
+  const guardedNavigate = (to) => { if (draft.isDirty) setLeaveDialog({ open: true, to }); else navigate(to); };
+  const leaveSaveAndGo = async () => { const res = await handleSaveDraft(); if (res?.ok) { const to = leaveDialog.to; setLeaveDialog({ open: false, to: null }); navigate(to ?? -1); } };
+  const leaveDiscard = () => { const to = leaveDialog.to; setLeaveDialog({ open: false, to: null }); navigate(to ?? -1); };
+
   const handleTripAddSubmit = async (e) => {
     e.preventDefault();
 
@@ -1007,6 +1079,8 @@ const AddTrip = () => {
       console.log("Response from server:", response);
       setLoading(false);
       showToast(response?.message, "success");
+      // Live trip created — discard the draft so it leaves the Drafts tab.
+      if (draft.draftId) { try { await draft.remove(); } catch { /* ignore */ } }
     } catch (error) {
       setLoading(false);
       const msg =
@@ -1035,6 +1109,41 @@ const AddTrip = () => {
       <Toastify setAlertState={setAlertState} alertState={alertState} />
       <form onSubmit={handleTripAddSubmit}>
         <Container maxWidth="lg" sx={{ width: "100%" }}>
+          {/* Add Trip header + Save as Draft */}
+          <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", justifyContent: "space-between", mb: 2, pt: 1 }}>
+            <Typography variant="h5" sx={{ fontWeight: 600, color: "#393938" }}>Add New Trip</Typography>
+            <DraftActions
+              status={draft.status}
+              savedAt={draft.savedAt}
+              isDirty={draft.isDirty}
+              error={draft.error}
+              canDelete={!!draft.draftId}
+              onSaveDraft={handleSaveDraft}
+              onDelete={handleDeleteDraft}
+            />
+          </Box>
+
+          {/* Files saved with a resumed draft — durable previews; re-select each
+              file before the final Save to attach it to the live trip. */}
+          {savedMedia.length > 0 && (
+            <Box sx={{ mb: 2, p: 2, borderRadius: "8px", background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
+              <Typography sx={{ color: "#1E3A8A", fontSize: "14px", fontWeight: 600, mb: 0.5 }}>
+                {savedMedia.length} file{savedMedia.length > 1 ? "s" : ""} saved with this draft
+              </Typography>
+              <Typography sx={{ color: "#1E3A8A", fontSize: "13px", mb: 1 }}>
+                Re-select each image below before the final Save to attach it to the trip.
+              </Typography>
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                {savedMedia.map((m) => (
+                  <Button key={m._id} size="small" variant="outlined" href={m.previewUrl} target="_blank" rel="noreferrer"
+                    sx={{ textTransform: "none", fontSize: "12px", borderColor: "#BFDBFE", color: "#1D4ED8" }}>
+                    {m.originalName || m.field}
+                  </Button>
+                ))}
+              </Box>
+            </Box>
+          )}
+
           <Box sx={{ width: "100%" }}>
             <Typography
               sx={{
@@ -2986,14 +3095,27 @@ const AddTrip = () => {
           <Box
             sx={{
               display: "flex",
-              gap: "0px 20px",
-
+              gap: "16px 20px",
               width: "100%",
-              justifyContent: "end",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
               p: 3,
             }}
           >
+            <DraftActions
+              status={draft.status}
+              savedAt={draft.savedAt}
+              isDirty={draft.isDirty}
+              error={draft.error}
+              canDelete={!!draft.draftId}
+              onSaveDraft={handleSaveDraft}
+              onDelete={handleDeleteDraft}
+            />
+            <Box sx={{ display: "flex", gap: "0px 20px" }}>
             <Button
+              type="button"
+              onClick={() => guardedNavigate(-1)}
               sx={{
                 color: "#EC3F18",
                 border: "2px solid #EC3F18",
@@ -3014,9 +3136,18 @@ const AddTrip = () => {
             >
               Save
             </Button>
+            </Box>
           </Box>
         </Container>
       </form>
+
+      <LeaveDraftDialog
+        open={leaveDialog.open}
+        saving={draft.status === "saving"}
+        onSaveLeave={leaveSaveAndGo}
+        onKeepEditing={() => setLeaveDialog({ open: false, to: null })}
+        onDiscard={leaveDiscard}
+      />
     </Box>
   );
 };

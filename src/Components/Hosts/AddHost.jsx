@@ -20,17 +20,17 @@ import {
 } from "@mui/material";
 import MuiAlert from "@mui/material/Alert";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   useCreateHostMutation,
   useGetHostByIdQuery,
   useUpdateHostMutation,
 } from "../../Redux/services/hostsApi";
-import {
-  useLazyGetDraftsQuery,
-  useSaveDraftMutation,
-  useDeleteDraftMutation,
-} from "../../Redux/services/formDraftsApi";
+import { useLazyGetDraftQuery } from "../../Redux/services/formDraftsApi";
+import useFormDraft from "../common/useFormDraft";
+import DraftActions from "../common/DraftActions";
+import LeaveDraftDialog from "../common/LeaveDraftDialog";
+import { applyMediaToSnapshot } from "../../utils/draftSnapshot";
 import { parseApiError, focusFirstError } from "../../utils/formErrors";
 import FormErrorSummary from "../common/FormErrorSummary";
 import AadhaarCard from "./AadhaarCard";
@@ -46,17 +46,6 @@ const FIELD_LABELS = {
   accountHolderName: "Account Holder Name",
   accountNumber: "Account Number",
   ifscCode: "IFSC Code",
-};
-
-// Pull only the serialisable form fields (File objects can't be persisted; they
-// are re-attached at final submit). Shared by local autosave + server drafts.
-const serialisableForm = (formData) => {
-  const {
-    brandingLogo, coverImage, gallery, panCard, gstCertificate,
-    bankPassbook, businessLicense, previousGallery, reels,
-    idProof, certificates, insurance, ...rest
-  } = formData;
-  return rest;
 };
 
 const BADGE_ICON_OPTIONS = [
@@ -78,69 +67,65 @@ const AddHost = () => {
   const navigate = useNavigate();
   const { id } = useParams();
   const isEditMode = !!id;
-  const DRAFT_KEY = "nomadicHostDraft"; // autosaved new-host draft (add mode only)
-  const [draftFound, setDraftFound] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({}); // { field: message } from the API
 
   const [createHost, { isLoading: isCreating }] = useCreateHostMutation();
   const [updateHost, { isLoading: isUpdating }] = useUpdateHostMutation();
 
-  // ── Backend-persisted form draft (survives reload + future sessions) ──
-  const [saveDraftReq, { isLoading: savingDraft }] = useSaveDraftMutation();
-  const [triggerGetDrafts] = useLazyGetDraftsQuery();
-  const [deleteDraftReq] = useDeleteDraftMutation();
-  const [serverDraft, setServerDraft] = useState(null); // matched draft for this form
+  // ── Backend-persisted form draft (survives reload, logout and device change) ──
+  const [searchParams] = useSearchParams();
+  const resumeDraftId = searchParams.get("draftId"); // set when opened from the Drafts tab
+  const draft = useFormDraft({ formType: "host", initialRefId: isEditMode ? id : null });
+  const [getDraftReq] = useLazyGetDraftQuery();
+  const [savedMedia, setSavedMedia] = useState([]); // media refs restored from a resumed draft
+  const [leaveDialog, setLeaveDialog] = useState({ open: false, to: null });
 
-  // The draft's identity: null for a new host, the host id when editing one.
-  const draftRefId = isEditMode ? id : null;
+  const draftLabelFor = () => formData.hostName || formData.hostTitle || "Untitled host";
+  const currentSection = () => expandedAccordion || "";
 
-  // Find this form's saved server draft on mount (add: new-host draft; edit:
-  // unsaved edits to this host).
+  const handleSaveDraft = async () => {
+    const res = await draft.save(formData, { label: draftLabelFor(), section: currentSection() });
+    if (res?.conflict) { showToast("This draft changed elsewhere. Reload before saving again.", "error"); return res; }
+    if (res?.ok) {
+      setSavedMedia(res.draft?.media || []);
+      showToast(res.failedUploads?.length ? "Draft saved — some files could not be uploaded." : "Draft saved. You can resume it later.", res.failedUploads?.length ? "warning" : "success");
+    } else {
+      showToast(draft.error || "Could not save draft.", "error");
+    }
+    return res;
+  };
+
+  // Resume a specific draft when opened from the Drafts tab (add mode). Hydrate
+  // AFTER async option lists have a chance to load so selected ids map to
+  // options instead of showing blank selects.
   useEffect(() => {
+    if (!resumeDraftId || isEditMode) return;
     let cancelled = false;
-    triggerGetDrafts("host")
+    getDraftReq(resumeDraftId)
       .unwrap()
       .then((res) => {
         if (cancelled) return;
-        const list = res?.data || [];
-        const match = list.find((d) => (d.refId || null) === (draftRefId || null));
-        if (match) setServerDraft(match);
+        const d = res?.data;
+        if (!d) return;
+        const restored = applyMediaToSnapshot(d.data || {}, d.media || []);
+        // Only overwrite serialisable fields; file inputs stay empty (saved
+        // files are shown as previews below and re-selected before final save).
+        const { ...fields } = restored;
+        setFormData((prev) => ({ ...prev, ...fields }));
+        setSavedMedia(d.media || []);
+        draft.adopt(d);
+        if (d.lastSection) setExpandedAccordion(d.lastSection);
+        showToast("Draft restored. Re-select any files before the final Save.", "info");
       })
-      .catch(() => {});
+      .catch(() => showToast("Could not open that draft.", "error"));
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftRefId]);
-
-  const handleSaveDraft = async () => {
-    try {
-      const res = await saveDraftReq({
-        formType: "host",
-        refId: draftRefId,
-        label: formData.hostTitle || formData.hostName || "Untitled host",
-        data: serialisableForm(formData),
-      }).unwrap();
-      setServerDraft(res?.data || null);
-      setToast({ open: true, severity: "success", message: "Draft saved. You can resume it later." });
-    } catch (e) {
-      setToast({ open: true, severity: "error", message: e?.data?.message || "Could not save draft." });
-    }
-  };
-
-  const handleResumeDraft = () => {
-    if (serverDraft?.data) setFormData((prev) => ({ ...prev, ...serverDraft.data }));
-    setToast({ open: true, severity: "info", message: "Draft restored. Re-attach any files before saving." });
-  };
+  }, [resumeDraftId, isEditMode]);
 
   const handleDeleteDraft = async () => {
-    if (!serverDraft?._id) return;
-    if (!window.confirm("Delete this draft?\n\nThis will permanently remove the saved information. Existing live hosts are not affected.")) return;
-    try {
-      await deleteDraftReq(serverDraft._id).unwrap();
-      setServerDraft(null);
-      setToast({ open: true, severity: "success", message: "Draft deleted." });
-    } catch (e) {
-      setToast({ open: true, severity: "error", message: e?.data?.message || "Could not delete draft." });
-    }
+    const res = await draft.remove();
+    if (res?.ok) { setSavedMedia([]); showToast("Draft deleted.", "success"); }
+    else showToast(res?.message || "Could not delete draft.", "error");
   };
 
   // Fetch host data if in edit mode
@@ -585,43 +570,22 @@ const AddHost = () => {
     }
   }, [isEditMode, existingHost]);
 
-  // ---- Draft auto-save (add mode only) ----
-  // On mount, detect an existing draft and offer Continue / Discard.
+  // Track unsaved changes for the Save-as-Draft status + leave warning.
   useEffect(() => {
-    if (isEditMode) return;
-    try { if (localStorage.getItem(DRAFT_KEY)) setDraftFound(true); } catch { /* ignore */ }
+    draft.track(formData);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEditMode]);
+  }, [formData]);
 
-  // Debounced save of serialisable fields (File objects can't be persisted).
-  useEffect(() => {
-    if (isEditMode) return undefined;
-    const t = setTimeout(() => {
-      try {
-        const {
-          brandingLogo, coverImage, gallery, panCard, gstCertificate,
-          bankPassbook, businessLicense, previousGallery, reels,
-          idProof, certificates, insurance, ...serialisable
-        } = formData;
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: Date.now(), data: serialisable }));
-      } catch { /* quota / serialise errors ignored */ }
-    }, 800);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formData, isEditMode]);
-
-  const continueDraft = () => {
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed?.data) setFormData((prev) => ({ ...prev, ...parsed.data }));
-    } catch { /* ignore */ }
-    setDraftFound(false);
+  // Internal navigation away from a dirty form → offer Save & leave / Keep / Discard.
+  const guardedNavigate = (to) => {
+    if (draft.isDirty) setLeaveDialog({ open: true, to });
+    else navigate(to);
   };
-  const discardDraft = () => {
-    try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
-    setDraftFound(false);
+  const leaveSaveAndGo = async () => {
+    const res = await handleSaveDraft();
+    if (res?.ok) { const to = leaveDialog.to; setLeaveDialog({ open: false, to: null }); navigate(to ?? -1); }
   };
+  const leaveDiscard = () => { const to = leaveDialog.to; setLeaveDialog({ open: false, to: null }); navigate(to ?? -1); };
 
   const isCrew = formData.hostType === "NOMADIC_CREW";
 
@@ -810,14 +774,11 @@ const AddHost = () => {
         const result = await createHost(formDataToSend).unwrap();
         console.log("Create successful:", result);
         showToast("Host created successfully!", "success");
-        try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
       }
 
-      // Only NOW that the save succeeded is it safe to discard the saved draft.
-      if (serverDraft?._id) {
-        try { await deleteDraftReq(serverDraft._id).unwrap(); } catch { /* ignore */ }
-        setServerDraft(null);
-      }
+      // Only NOW that the live save succeeded is it safe to discard the draft,
+      // so a converted draft stops appearing in the active Drafts tab.
+      if (draft.draftId) { try { await draft.remove(); } catch { /* ignore */ } }
 
       // Wait for toast to be visible before navigating
       setTimeout(() => {
@@ -904,48 +865,36 @@ const AddHost = () => {
       </style>
       <form onSubmit={handleSubmit}>
         <Container maxWidth="lg" sx={{ width: "100%" }}>
-          {/* Saved (backend) draft banner — survives reload + future sessions */}
-          {serverDraft && (
+          {/* Files saved with a resumed draft — durable previews; re-select each
+              file before the final Save to attach it to the live host record. */}
+          {savedMedia.length > 0 && (
             <Box
               sx={{
                 mt: 2, mb: 1, p: 2, borderRadius: "8px",
                 background: "#EFF6FF", border: "1px solid #BFDBFE",
-                display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap",
               }}
             >
-              <Typography sx={{ flex: 1, minWidth: 220, color: "#1E3A8A", fontSize: "14px" }}>
-                Saved draft found{serverDraft.updatedAt ? ` (${new Date(serverDraft.updatedAt).toLocaleString()})` : ""}. Restore it to continue. Uploaded files aren&apos;t stored — re-attach them before saving.
+              <Typography sx={{ color: "#1E3A8A", fontSize: "14px", fontWeight: 600, mb: 0.5 }}>
+                {savedMedia.length} file{savedMedia.length > 1 ? "s" : ""} saved with this draft
               </Typography>
-              <Button size="small" variant="contained" onClick={handleResumeDraft}
-                sx={{ background: "#2563EB", textTransform: "none", "&:hover": { background: "#1D4ED8" } }}>
-                Resume Draft
-              </Button>
-              <Button size="small" variant="outlined" onClick={handleDeleteDraft}
-                sx={{ color: "#B91C1C", borderColor: "#FCA5A5", textTransform: "none" }}>
-                Delete Draft
-              </Button>
-            </Box>
-          )}
-          {/* Local unsaved-autosave banner (add mode) — only if no server draft */}
-          {draftFound && !isEditMode && !serverDraft && (
-            <Box
-              sx={{
-                mt: 2, mb: 1, p: 2, borderRadius: "8px",
-                background: "#FFF7ED", border: "1px solid #FED7AA",
-                display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap",
-              }}
-            >
-              <Typography sx={{ flex: 1, minWidth: 220, color: "#7C2D12", fontSize: "14px" }}>
-                Unsaved draft found from a previous session. Uploaded files aren&apos;t restored — please re-attach documents/images.
+              <Typography sx={{ color: "#1E3A8A", fontSize: "13px", mb: 1 }}>
+                Re-select each file below before the final Save to attach it to the host record.
               </Typography>
-              <Button size="small" variant="contained" onClick={continueDraft}
-                sx={{ background: "#EC3F18", textTransform: "none", "&:hover": { background: "#c4472c" } }}>
-                Continue Draft
-              </Button>
-              <Button size="small" variant="outlined" onClick={discardDraft}
-                sx={{ color: "#7C2D12", borderColor: "#FED7AA", textTransform: "none" }}>
-                Discard Draft
-              </Button>
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                {savedMedia.map((m) => (
+                  <Button
+                    key={m._id}
+                    size="small"
+                    variant="outlined"
+                    href={m.previewUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    sx={{ textTransform: "none", fontSize: "12px", borderColor: "#BFDBFE", color: "#1D4ED8" }}
+                  >
+                    {m.originalName || m.field}
+                  </Button>
+                ))}
+              </Box>
             </Box>
           )}
           {/* Universal field-level error summary */}
@@ -959,26 +908,22 @@ const AddHost = () => {
             }}
           />
           {/* Page Title + Save Draft */}
-          <Box sx={{ mb: 3, pt: 2, position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <Box sx={{ mb: 3, pt: 2, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", justifyContent: "space-between" }}>
             <Typography
               variant="h4"
-              sx={{ fontWeight: 600, color: "#393938", textAlign: "center" }}
+              sx={{ fontWeight: 600, color: "#393938" }}
             >
               {isEditMode ? "Edit Host" : "Add New Host"}
             </Typography>
-            <Button
-              type="button"
-              variant="outlined"
-              onClick={handleSaveDraft}
-              disabled={savingDraft}
-              sx={{
-                position: "absolute", right: 0, textTransform: "none",
-                color: "#2563EB", borderColor: "#BFDBFE",
-                "&:hover": { borderColor: "#2563EB", background: "#EFF6FF" },
-              }}
-            >
-              {savingDraft ? "Saving…" : "Save Draft"}
-            </Button>
+            <DraftActions
+              status={draft.status}
+              savedAt={draft.savedAt}
+              isDirty={draft.isDirty}
+              error={draft.error}
+              canDelete={!!draft.draftId}
+              onSaveDraft={handleSaveDraft}
+              onDelete={handleDeleteDraft}
+            />
           </Box>
           {/* Host type selector — drives which sections are required */}
           <Box sx={{ mb: 2.5, p: 2.5, borderRadius: "12px", border: "1px solid #e5e0d8", background: "#fff" }}>
@@ -3117,14 +3062,26 @@ const AddHost = () => {
           <Box
             sx={{
               display: "flex",
-              gap: "0px 20px",
+              gap: "16px 20px",
               width: "100%",
-              justifyContent: "end",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
               p: 3,
             }}
           >
+            <DraftActions
+              status={draft.status}
+              savedAt={draft.savedAt}
+              isDirty={draft.isDirty}
+              error={draft.error}
+              canDelete={!!draft.draftId}
+              onSaveDraft={handleSaveDraft}
+              onDelete={handleDeleteDraft}
+            />
+            <Box sx={{ display: "flex", gap: "0px 20px" }}>
             <Button
-              onClick={() => navigate(-1)}
+              onClick={() => guardedNavigate(-1)}
               sx={{
                 color: "#EC3F18",
                 border: "2px solid #EC3F18",
@@ -3158,9 +3115,18 @@ const AddHost = () => {
                 ? "Update Host"
                 : "Add Host"}
             </Button>
+            </Box>
           </Box>
         </Container>
       </form>
+
+      <LeaveDraftDialog
+        open={leaveDialog.open}
+        saving={draft.status === "saving"}
+        onSaveLeave={leaveSaveAndGo}
+        onKeepEditing={() => setLeaveDialog({ open: false, to: null })}
+        onDiscard={leaveDiscard}
+      />
 
       {/* Toast Notification */}
       <Snackbar
