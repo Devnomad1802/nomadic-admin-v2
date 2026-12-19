@@ -14,13 +14,18 @@ const Hosts = () => {
   return (
     <div>
       <Box sx={{ borderBottom: 1, borderColor: "divider", px: 2, pt: 1 }}>
-        <Tabs value={tab} onChange={(_e, v) => setTab(v)} aria-label="Hosts views">
-          <Tab label="All Hosts" sx={{ textTransform: "none", fontWeight: 600 }} />
+        <Tabs
+          value={tab}
+          onChange={(_e, v) => setTab(v)}
+          aria-label="Hosts views"
+          sx={{ "& .MuiTabs-indicator": { backgroundColor: "#CD482A" } }}
+        >
+          <Tab label="All Hosts" sx={{ textTransform: "none", fontWeight: 600, color: "#374151", "&.Mui-selected": { color: "#CD482A" } }} />
           <Tab
-            sx={{ textTransform: "none", fontWeight: 600 }}
+            sx={{ textTransform: "none", fontWeight: 600, color: "#374151", "&.Mui-selected": { color: "#CD482A" } }}
             label={
-              <Badge badgeContent={draftCount} color="primary" sx={{ "& .MuiBadge-badge": { right: -14, top: 2 } }}>
-                Drafts
+              <Badge badgeContent={draftCount} color="primary" sx={{ "& .MuiBadge-badge": { right: -16, top: 2 } }}>
+                <span style={{ color: "inherit" }}>Drafts</span>
               </Badge>
             }
           />

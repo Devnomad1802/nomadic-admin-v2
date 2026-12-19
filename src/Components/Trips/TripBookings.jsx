@@ -165,13 +165,18 @@ const TripBookings = () => {
   return (
     <>
       <Box sx={{ borderBottom: 1, borderColor: "divider", px: 1 }}>
-        <Tabs value={tripTab} onChange={(_e, v) => setTripTab(v)} aria-label="Trips views">
-          <Tab label="All Trips" sx={{ textTransform: "none", fontWeight: 600 }} />
+        <Tabs
+          value={tripTab}
+          onChange={(_e, v) => setTripTab(v)}
+          aria-label="Trips views"
+          sx={{ "& .MuiTabs-indicator": { backgroundColor: "#CD482A" } }}
+        >
+          <Tab label="All Trips" sx={{ textTransform: "none", fontWeight: 600, color: "#374151", "&.Mui-selected": { color: "#CD482A" } }} />
           <Tab
-            sx={{ textTransform: "none", fontWeight: 600 }}
+            sx={{ textTransform: "none", fontWeight: 600, color: "#374151", "&.Mui-selected": { color: "#CD482A" } }}
             label={
-              <Badge badgeContent={tripDraftCount} color="primary" sx={{ "& .MuiBadge-badge": { right: -14, top: 2 } }}>
-                Drafts
+              <Badge badgeContent={tripDraftCount} color="primary" sx={{ "& .MuiBadge-badge": { right: -16, top: 2 } }}>
+                <span style={{ color: "inherit" }}>Drafts</span>
               </Badge>
             }
           />
