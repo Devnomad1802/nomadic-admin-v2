@@ -30,7 +30,8 @@ import { useLazyGetDraftQuery } from "../../Redux/services/formDraftsApi";
 import useFormDraft from "../common/useFormDraft";
 import DraftActions from "../common/DraftActions";
 import LeaveDraftDialog from "../common/LeaveDraftDialog";
-import { applyMediaToSnapshot } from "../../utils/draftSnapshot";
+import { applyMedia } from "../../utils/draftSnapshot";
+import { resolveImageField } from "../../utils/draftMediaClient";
 import { parseApiError, focusFirstError } from "../../utils/formErrors";
 import FormErrorSummary from "../common/FormErrorSummary";
 import AadhaarCard from "./AadhaarCard";
@@ -107,15 +108,21 @@ const AddHost = () => {
         if (cancelled) return;
         const d = res?.data;
         if (!d) return;
-        const restored = applyMediaToSnapshot(d.data || {}, d.media || []);
-        // Only overwrite serialisable fields; file inputs stay empty (saved
-        // files are shown as previews below and re-selected before final save).
-        const { ...fields } = restored;
-        setFormData((prev) => ({ ...prev, ...fields }));
+        // Restore each uploaded file into the form's existing-image shape
+        // ({ url, isUrl }) so previews render and the final Save re-attaches it
+        // automatically — no re-select needed.
+        const restored = applyMedia(d.data || {}, d.media || [], (m) => ({
+          url: m.previewUrl,
+          isUrl: true,
+          name: m.originalName,
+          isPrivate: !!m.isPrivate,
+          _draftMediaId: m._id,
+        }));
+        setFormData((prev) => ({ ...prev, ...restored }));
         setSavedMedia(d.media || []);
         draft.adopt(d);
         if (d.lastSection) setExpandedAccordion(d.lastSection);
-        showToast("Draft restored. Re-select any files before the final Save.", "info");
+        showToast("Draft restored — all saved fields and files are in place.", "success");
       })
       .catch(() => showToast("Could not open that draft.", "error"));
     return () => { cancelled = true; };
@@ -622,6 +629,25 @@ const AddHost = () => {
 
     const formDataToSend = new FormData();
 
+    // Append an image/document field, reusing an already-uploaded draft file
+    // without re-selecting: a File is sent as-is; a restored { url, isUrl }
+    // from a draft (not an edit) is fetched back into a File and attached; in
+    // edit mode an existing URL is left for the backend to keep.
+    const mediaErrors = [];
+    const appendMediaField = async (key, value, filename) => {
+      if (!value) return;
+      if (value instanceof File || value instanceof Blob) {
+        formDataToSend.append(key, value, value.name || filename || key);
+        return;
+      }
+      if (value.isUrl && value.url) {
+        if (isEditMode) return; // backend keeps the existing stored file
+        const file = await resolveImageField(value.url, value.name || filename || key);
+        if (file instanceof Blob) formDataToSend.append(key, file, value.name || filename || key);
+        else mediaErrors.push(value.name || key);
+      }
+    };
+
     // Classification (admin-only)
     formDataToSend.append("hostType", formData.hostType || "INDEPENDENT");
 
@@ -646,12 +672,8 @@ const AddHost = () => {
     // Branding
     formDataToSend.append("hostTitle", formData.hostTitle);
     formDataToSend.append("tagline", formData.tagline);
-    if (formData.brandingLogo && !formData.brandingLogo.isUrl) {
-      formDataToSend.append("brandingLogo", formData.brandingLogo);
-    }
-    if (formData.coverImage && !formData.coverImage.isUrl) {
-      formDataToSend.append("coverImage", formData.coverImage);
-    }
+    await appendMediaField("brandingLogo", formData.brandingLogo, "branding-logo");
+    await appendMediaField("coverImage", formData.coverImage, "cover-image");
 
     // About Information
     formDataToSend.append("hostOverview", formData.hostOverview);
@@ -710,19 +732,11 @@ const AddHost = () => {
     // Social Media
     formDataToSend.append("socialMedia", JSON.stringify(formData.socialMedia));
 
-    // Document Uploads
-    if (formData.panCard && !formData.panCard.isUrl) {
-      formDataToSend.append("panCard", formData.panCard);
-    }
-    if (formData.gstCertificate && !formData.gstCertificate.isUrl) {
-      formDataToSend.append("gstCertificate", formData.gstCertificate);
-    }
-    if (formData.bankPassbook && !formData.bankPassbook.isUrl) {
-      formDataToSend.append("bankPassbook", formData.bankPassbook);
-    }
-    if (formData.businessLicense && !formData.businessLicense.isUrl) {
-      formDataToSend.append("businessLicense", formData.businessLicense);
-    }
+    // Document Uploads (KYC) — same reuse-without-reselect behaviour.
+    await appendMediaField("panCard", formData.panCard, "pan-card");
+    await appendMediaField("gstCertificate", formData.gstCertificate, "gst-certificate");
+    await appendMediaField("bankPassbook", formData.bankPassbook, "bank-passbook");
+    await appendMediaField("businessLicense", formData.businessLicense, "business-license");
 
     // Finance (Admin-only)
     formDataToSend.append("commissionRate", formData.commissionRate);
@@ -743,11 +757,16 @@ const AddHost = () => {
     formDataToSend.append("serviceQuality", JSON.stringify(formData.serviceQuality || {}));
     formDataToSend.append("bankAccounts", JSON.stringify(formData.bankAccounts || []));
     // Onboarding documents
-    if (formData.idProof && !formData.idProof.isUrl) {
-      formDataToSend.append("idProof", formData.idProof);
-    }
+    await appendMediaField("idProof", formData.idProof, "id-proof");
     (formData.certificates || []).forEach((f) => formDataToSend.append("certificates", f));
     (formData.insurance || []).forEach((f) => formDataToSend.append("insurance", f));
+
+    // Any draft file that could not be fetched back blocks the save with a
+    // precise message instead of silently creating a host without it.
+    if (mediaErrors.length) {
+      showToast(`Could not reattach: ${mediaErrors.join(", ")}. Please re-select, then Save again.`, "error");
+      return;
+    }
 
     // Handle gallery images - send previous URLs and new files
     const previousGalleryUrls = formData.previousGallery; // These are already URLs
@@ -865,8 +884,8 @@ const AddHost = () => {
       </style>
       <form onSubmit={handleSubmit}>
         <Container maxWidth="lg" sx={{ width: "100%" }}>
-          {/* Files saved with a resumed draft — durable previews; re-select each
-              file before the final Save to attach it to the live host record. */}
+          {/* Files already uploaded with this draft — re-attached automatically
+              on the final Save (no re-select needed). KYC previews are private. */}
           {savedMedia.length > 0 && (
             <Box
               sx={{
@@ -878,7 +897,7 @@ const AddHost = () => {
                 {savedMedia.length} file{savedMedia.length > 1 ? "s" : ""} saved with this draft
               </Typography>
               <Typography sx={{ color: "#1E3A8A", fontSize: "13px", mb: 1 }}>
-                Re-select each file below before the final Save to attach it to the host record.
+                These are attached automatically when you Save the host. Open any file to preview it.
               </Typography>
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
                 {savedMedia.map((m) => (
