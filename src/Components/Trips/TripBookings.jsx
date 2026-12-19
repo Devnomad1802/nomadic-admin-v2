@@ -16,7 +16,12 @@ import {
   TextField,
   Tooltip,
   Typography,
+  Tabs,
+  Tab,
+  Badge,
 } from "@mui/material";
+import DraftsPanel from "../common/DraftsPanel";
+import { useGetDraftsQuery } from "../../Redux/services/formDraftsApi";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import DeleteIcon from "@mui/icons-material/Delete";
 import ArticleIcon from "@mui/icons-material/Article";
@@ -89,6 +94,9 @@ const status = [
 ];
 const TripBookings = () => {
   const navigate = useNavigate();
+  const [tripTab, setTripTab] = useState(0);
+  const { data: tripDraftsRes } = useGetDraftsQuery("trip");
+  const tripDraftCount = tripDraftsRes?.data?.length || 0;
   const { isError, isFetching, isLoading, data } = useGetTripsQuery();
   const [updateTripVisibility] = useUpdateTripVisibilityMutation();
   const [delModal, setDelModal] = useState(false);
@@ -156,8 +164,33 @@ const TripBookings = () => {
 
   return (
     <>
+      <Box sx={{ borderBottom: 1, borderColor: "divider", px: 1 }}>
+        <Tabs value={tripTab} onChange={(_e, v) => setTripTab(v)} aria-label="Trips views">
+          <Tab label="All Trips" sx={{ textTransform: "none", fontWeight: 600 }} />
+          <Tab
+            sx={{ textTransform: "none", fontWeight: 600 }}
+            label={
+              <Badge badgeContent={tripDraftCount} color="primary" sx={{ "& .MuiBadge-badge": { right: -14, top: 2 } }}>
+                Drafts
+              </Badge>
+            }
+          />
+        </Tabs>
+      </Box>
+
+      {tripTab === 1 && (
+        <Box sx={{ px: 1 }}>
+          <DraftsPanel
+            formType="trip"
+            entityNoun="trip"
+            onResume={(d) => navigate(`/trip/addtrip?draftId=${d._id}`)}
+          />
+        </Box>
+      )}
+
       <Box
         sx={{
+          display: tripTab === 0 ? "block" : "none",
           overflowX: "auto",
           overflowY: "auto",
           maxHeight: "500px",
