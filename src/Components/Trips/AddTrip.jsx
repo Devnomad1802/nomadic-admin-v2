@@ -2130,7 +2130,7 @@ const AddTrip = () => {
                       sx={inputStyle2}
                       id="outlined-select-currency"
                       select
-                      defaultValue="Batch"
+                      value={formData.type || "Batch"}
                       size="small"
                       name="type"
                       onChange={(e) => handleChange("type", e.target.value)}
@@ -3065,6 +3065,7 @@ const AddTrip = () => {
                     <FormControlLabel
                       name="enableBooking"
                       control={<IOSSwitch sx={{ m: 1 }} />}
+                      checked={!!formData.enableBooking}
                       onChange={handleBookingToggle}
                     />
                   </FormGroup>
@@ -3106,6 +3107,7 @@ const AddTrip = () => {
                     <FormControlLabel
                       control={<IOSSwitch sx={{ m: 1 }} />}
                       name="enableEnquire"
+                      checked={!!formData.enableEnquire}
                       onChange={handleEnquireToggle}
                     />
                   </FormGroup>
@@ -3125,6 +3127,7 @@ const AddTrip = () => {
                     <FormControlLabel
                       control={<IOSSwitch sx={{ m: 1 }} />}
                       name="Trending"
+                      checked={!!formData.Trending}
                       onChange={handleTrendingToggle}
                     />
                   </FormGroup>
