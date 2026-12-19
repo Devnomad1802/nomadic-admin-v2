@@ -33,7 +33,8 @@ import { useLazyGetDraftQuery } from "../../Redux/services/formDraftsApi";
 import useFormDraft from "../common/useFormDraft";
 import DraftActions from "../common/DraftActions";
 import LeaveDraftDialog from "../common/LeaveDraftDialog";
-import { applyMediaToSnapshot } from "../../utils/draftSnapshot";
+import { applyMedia, setAtPath } from "../../utils/draftSnapshot";
+import { resolveImageField, resolveImageList } from "../../utils/draftMediaClient";
 import { useGetAllCouponQuery } from "../../Redux/services/coupenApi";
 import { useGetAllHostsQuery } from "../../Redux/services/hostsApi";
 import { useAddTripMutation } from "../../Redux/services/TripApis";
@@ -800,6 +801,19 @@ const AddTrip = () => {
     if (res?.conflict) { showToast("This draft changed elsewhere. Reload before saving again.", "error"); return res; }
     if (res?.ok) {
       setSavedMedia(res.draft?.media || []);
+      // Replace just-uploaded File objects in the form with their durable URL,
+      // so a second Save does not re-upload the same bytes (no duplicate media).
+      const media = res.draft?.media || [];
+      if (media.length) {
+        let nextFormData = formData;
+        for (const m of media) {
+          if (m.field?.startsWith("formData.")) {
+            nextFormData = setAtPath(nextFormData, m.field.replace(/^formData\./, ""), m.previewUrl);
+          }
+        }
+        setFormData(nextFormData);
+        draft.markClean({ formData: nextFormData, addSection, addDay });
+      }
       showToast(res.failedUploads?.length ? "Draft saved — some files could not be uploaded." : "Draft saved. You can resume it later.", res.failedUploads?.length ? "warning" : "success");
     } else {
       showToast(draft.error || "Could not save draft.", "error");
@@ -829,14 +843,17 @@ const AddTrip = () => {
         if (cancelled) return;
         const d = res?.data;
         if (!d) return;
-        const restored = applyMediaToSnapshot(d.data || {}, d.media || []);
+        // Restore image fields as their already-uploaded URL (string) so
+        // safeCreateObjectURL renders the real preview; failed uploads come
+        // back as null rather than a broken object.
+        const restored = applyMedia(d.data || {}, d.media || [], (m) => m.previewUrl);
         if (restored.formData) setFormData((prev) => ({ ...prev, ...restored.formData }));
         if (Array.isArray(restored.addSection)) setAddSection(restored.addSection);
         if (Array.isArray(restored.addDay)) setAddDay(restored.addDay);
         setSavedMedia(d.media || []);
         draft.adopt(d);
         if (d.lastSection) setExpandedAccordion(d.lastSection);
-        showToast("Draft restored. Re-select any files before the final Save.", "info");
+        showToast("Draft restored — all saved fields and files are in place.", "success");
       })
       .catch(() => showToast("Could not open that draft.", "error"));
     return () => { cancelled = true; };
@@ -1030,10 +1047,24 @@ const AddTrip = () => {
       formDataToSend.append("ratings", JSON.stringify(formData.ratings));
       formDataToSend.append("discount", JSON.stringify(formData.discount));
 
+      // Reuse already-uploaded draft files without forcing a re-select: fetch
+      // each restored URL back into a File so the existing create endpoint
+      // receives real uploads exactly as for a freshly picked file.
+      const banner = await resolveImageField(formData.bannerImage, "banner.jpg");
+      const card = await resolveImageField(formData.cardImage, "card.jpg");
+      const iten = await resolveImageField(formData.itenarryImg, "itinerary.jpg");
+      const galleryResolved = await resolveImageList(formData.gallaryImages || [], "gallery");
+      const unresolved = [banner, card, iten, ...galleryResolved].filter((v) => v && v.error);
+      if (unresolved.length) {
+        setLoading(false);
+        showToast("Some images could not be reused automatically. Please re-select them, then Save again.", "error");
+        return;
+      }
+
       // Append single images to formDataToSend
-      formDataToSend.append("bannerImage", formData.bannerImage);
-      formDataToSend.append("cardImage", formData.cardImage);
-      formDataToSend.append("itenarryImg", formData.itenarryImg);
+      formDataToSend.append("bannerImage", banner instanceof Blob ? banner : (formData.bannerImage || ""));
+      formDataToSend.append("cardImage", card instanceof Blob ? card : (formData.cardImage || ""));
+      if (iten instanceof Blob) formDataToSend.append("itenarryImg", iten);
       formDataToSend.append("trendingHeading", formData.trendingHeading);
       formDataToSend.append("Trending", formData.Trending);
       formDataToSend.append("tripOff", formData.tripOff);
@@ -1058,7 +1089,7 @@ const AddTrip = () => {
 
       // Append multiple gallery images (File or Blob; give Blobs a filename so
       // the server/multer gets a proper upload).
-      formData.gallaryImages.forEach((image, i) => {
+      galleryResolved.forEach((image, i) => {
         if (image instanceof File) {
           formDataToSend.append("gallaryImages", image, image.name || `gallery-${i}.jpg`);
         } else if (image instanceof Blob) {
@@ -1123,15 +1154,15 @@ const AddTrip = () => {
             />
           </Box>
 
-          {/* Files saved with a resumed draft — durable previews; re-select each
-              file before the final Save to attach it to the live trip. */}
+          {/* Files already uploaded with this draft — durable previews that are
+              re-attached automatically on the final Save (no re-select needed). */}
           {savedMedia.length > 0 && (
             <Box sx={{ mb: 2, p: 2, borderRadius: "8px", background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
               <Typography sx={{ color: "#1E3A8A", fontSize: "14px", fontWeight: 600, mb: 0.5 }}>
                 {savedMedia.length} file{savedMedia.length > 1 ? "s" : ""} saved with this draft
               </Typography>
               <Typography sx={{ color: "#1E3A8A", fontSize: "13px", mb: 1 }}>
-                Re-select each image below before the final Save to attach it to the trip.
+                These are attached automatically when you Save the trip. Open any file to preview it.
               </Typography>
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
                 {savedMedia.map((m) => (
@@ -1295,7 +1326,7 @@ const AddTrip = () => {
                       <Typography sx={{ color: "#737373", textAlign: "left", mb: 1 }}>
                         Select Host*
                       </Typography>
-                      <SelecrMuiInput names={HostNames} onCategoryChange={handleHostChange} multiple={false} />
+                      <SelecrMuiInput names={HostNames} onCategoryChange={handleHostChange} multiple={false} defaultValue={(Array.isArray(formData.host) ? formData.host[0] : formData.host) || ""} />
                       {selectedHostObj ? (
                         hostMarkup != null ? (
                           <Typography sx={{ fontSize: 12.5, color: "#027A48", mt: 0.5 }}>
@@ -1706,6 +1737,7 @@ const AddTrip = () => {
                   <SelecrMuiInput
                     names={CatagoryNames}
                     onCategoryChange={handleCategoryChange}
+                    defaultValue={Array.isArray(formData.categories) ? formData.categories : []}
                   />
                 </Box>
                 <Link
@@ -1741,6 +1773,7 @@ const AddTrip = () => {
                   size="small"
                   rows="8"
                   name="overview"
+                  value={formData.overview || ""}
                   onChange={(e) => handleChange("overview", e.target.value)}
                   onFocus={() => {
                     document.querySelector("textarea").style.borderColor =
@@ -2097,7 +2130,7 @@ const AddTrip = () => {
                       sx={inputStyle2}
                       id="outlined-select-currency"
                       select
-                      defaultValue="Batch"
+                      value={formData.type || "Batch"}
                       size="small"
                       name="type"
                       onChange={(e) => handleChange("type", e.target.value)}
@@ -2418,6 +2451,7 @@ const AddTrip = () => {
                     transition: "border-color 0.3s ease",
                   }}
                   name="Inclusion"
+                  value={formData.Inclusion || ""}
                   onChange={(e) => handleChange("Inclusion", e.target.value)}
                   size="small"
                   rows="8"
@@ -2466,6 +2500,7 @@ const AddTrip = () => {
                   }}
                   size="small"
                   name="Exclusion"
+                  value={formData.Exclusion || ""}
                   rows="8"
                   onChange={(e) => handleChange("Exclusion", e.target.value)}
                   onFocus={() => {
@@ -2507,6 +2542,7 @@ const AddTrip = () => {
                     transition: "border-color 0.3s ease",
                   }}
                   name="ThingsToCarry"
+                  value={formData.ThingsToCarry || ""}
                   size="small"
                   rows="8"
                   onChange={(e) =>
@@ -2537,6 +2573,7 @@ const AddTrip = () => {
                     transition: "border-color 0.3s ease",
                   }}
                   name="Cancellation"
+                  value={formData.Cancellation || ""}
                   onChange={(e) => handleChange("Cancellation", e.target.value)}
                   size="small"
                   rows="8"
@@ -2601,6 +2638,7 @@ const AddTrip = () => {
                 <SelecrMuiInput
                   names={discountNames}
                   onCategoryChange={handleDiscountChange}
+                  defaultValue={Array.isArray(formData.discount) ? formData.discount : []}
                 />
               </Box>
             </AccordionDetails>
@@ -2748,6 +2786,7 @@ const AddTrip = () => {
                   <SelecrMuiInput
                     names={ratingNames}
                     onCategoryChange={handleReviewsChange}
+                    defaultValue={Array.isArray(formData.reviews) ? formData.reviews : []}
                   />
                 </Box>
               </AccordionDetails>
@@ -2789,7 +2828,7 @@ const AddTrip = () => {
                     }}
                     id="outlined-select-currency"
                     select
-                    defaultValue="1"
+                    value={formData.ratings ?? "1"}
                     style={{ minWidth: "100px" }}
                     size="small"
                     name="ratings"
@@ -2847,6 +2886,7 @@ const AddTrip = () => {
                 <SelecrMuiInput
                   names={VanderNames}
                   onCategoryChange={handleVandersChange}
+                  defaultValue={Array.isArray(formData.vanders) ? formData.vanders : []}
                 />
               </Box>
             </AccordionDetails>
@@ -3025,6 +3065,7 @@ const AddTrip = () => {
                     <FormControlLabel
                       name="enableBooking"
                       control={<IOSSwitch sx={{ m: 1 }} />}
+                      checked={!!formData.enableBooking}
                       onChange={handleBookingToggle}
                     />
                   </FormGroup>
@@ -3066,6 +3107,7 @@ const AddTrip = () => {
                     <FormControlLabel
                       control={<IOSSwitch sx={{ m: 1 }} />}
                       name="enableEnquire"
+                      checked={!!formData.enableEnquire}
                       onChange={handleEnquireToggle}
                     />
                   </FormGroup>
@@ -3085,6 +3127,7 @@ const AddTrip = () => {
                     <FormControlLabel
                       control={<IOSSwitch sx={{ m: 1 }} />}
                       name="Trending"
+                      checked={!!formData.Trending}
                       onChange={handleTrendingToggle}
                     />
                   </FormGroup>

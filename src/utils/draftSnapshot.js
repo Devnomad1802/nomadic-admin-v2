@@ -61,23 +61,35 @@ export const setAtPath = (obj, path, value) => {
   return root;
 };
 
+// Is this value a file placeholder left by stripAndCollectFiles, or a restored
+// media descriptor? Either way the form can't render it as-is.
+const isPlaceholder = (v) => v && typeof v === "object" && !Array.isArray(v) && (v.__draftFile || v.__draftMedia);
+
+// Replace every file placeholder in the snapshot with `empty` (default null), so
+// a field whose upload never completed comes back cleanly empty rather than as a
+// broken object. Used before re-applying real media refs.
+export const nullifyFilePlaceholders = (obj, empty = null) => {
+  if (isPlaceholder(obj)) return empty;
+  if (Array.isArray(obj)) return obj.map((v) => nullifyFilePlaceholders(v, empty));
+  if (obj && typeof obj === "object") {
+    const out = {};
+    for (const k of Object.keys(obj)) out[k] = nullifyFilePlaceholders(obj[k], empty);
+    return out;
+  }
+  return obj;
+};
+
 /**
- * Given a saved snapshot and the draft's media[] (each { _id, field,
- * previewUrl, originalName, isPrivate }), replace each file placeholder at
- * `field` with a restored media descriptor the form can render:
- *   { __draftMedia: mediaId, previewUrl, originalName, isPrivate }
- * Placeholders with no matching media are left as-is (upload never completed).
+ * Restore a snapshot for a form: clear leftover file placeholders, then slot
+ * each saved media ref back at its field path, in the SHAPE the form's render
+ * expects. `toValue(media)` builds that shape (e.g. a URL string for Trip, or
+ * `{ url, isUrl: true }` for Host).
  */
-export const applyMediaToSnapshot = (snapshot, media = []) => {
-  let out = snapshot;
+export const applyMedia = (snapshot, media = [], toValue) => {
+  let out = nullifyFilePlaceholders(snapshot);
   for (const m of media) {
     if (!m.field) continue;
-    out = setAtPath(out, m.field, {
-      __draftMedia: m._id,
-      previewUrl: m.previewUrl,
-      originalName: m.originalName,
-      isPrivate: !!m.isPrivate,
-    });
+    out = setAtPath(out, m.field, toValue(m));
   }
   return out;
 };
