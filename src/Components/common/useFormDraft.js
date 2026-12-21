@@ -111,12 +111,14 @@ export function useFormDraft({ formType, initialRefId = null }) {
       catch (err) { failedUploads.push({ field: f.field, message: err?.data?.message || "upload failed" }); }
     }
 
-    // Re-read to sync revision + media after the uploads bumped them server-side.
+    // Re-read only to pick up the durable media list after uploads. Revision is
+    // NOT taken from here: the save response above is the authoritative revision
+    // (uploads no longer bump it server-side), so a stale/cached read can never
+    // drag revisionRef backwards and wedge the next save into a false conflict.
     let fresh = saved;
     try {
       const re = await getDraftReq(newId).unwrap();
       fresh = re?.data || saved;
-      setRevision(fresh.revision); revisionRef.current = fresh.revision;
       setMedia(fresh.media || []);
     } catch { /* keep what we have */ }
 
