@@ -111,12 +111,23 @@ export function useFormDraft({ formType, initialRefId = null }) {
       catch (err) { failedUploads.push({ field: f.field, message: err?.data?.message || "upload failed" }); }
     }
 
-    // Re-read to sync revision + media after the uploads bumped them server-side.
+    // Re-read to pick up the durable media list, and to reconcile revision
+    // across BOTH server versions without a hard deploy order:
+    //   • new server (uploads don't bump revision): the save response is
+    //     authoritative; a stale/cached read must NOT drag revision backwards.
+    //   • old server (uploads still bump revision): the save response is behind
+    //     by one per upload, so we must adopt the higher server revision.
+    // Taking the forward-max of the two satisfies both: revision only ever
+    // advances, never regresses — so a stale cache can't cause a false
+    // conflict, and upload bumps on an un-upgraded server are still picked up.
     let fresh = saved;
     try {
       const re = await getDraftReq(newId).unwrap();
       fresh = re?.data || saved;
-      setRevision(fresh.revision); revisionRef.current = fresh.revision;
+      const serverRev = Number(fresh?.revision);
+      if (Number.isFinite(serverRev) && serverRev > revisionRef.current) {
+        setRevision(serverRev); revisionRef.current = serverRev;
+      }
       setMedia(fresh.media || []);
     } catch { /* keep what we have */ }
 
