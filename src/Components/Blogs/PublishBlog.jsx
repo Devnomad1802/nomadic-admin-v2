@@ -87,6 +87,8 @@ const PublishBlog = () => {
     bannerImage: null,
     title: "",
     author: "",
+    authorRole: "",
+    authorBio: "",
     locaton: "",
     seoTitle: "",
     seoSlug: "",
@@ -113,6 +115,8 @@ const PublishBlog = () => {
         bannerImage: null, // Keep as null, use RowData.Banner_Image for preview
         title: RowData?.title || "",
         author: RowData?.author || "",
+        authorRole: RowData?.authorRole || "",
+        authorBio: RowData?.authorBio || "",
         locaton: RowData?.location || "",
         seoTitle: RowData?.seoTitle || "",
         seoSlug: RowData?.seoSlug || "",
@@ -286,16 +290,21 @@ const PublishBlog = () => {
 
   const [updateBlog] = useUpdateBlogMutation();
 
-  const handleBlogSubmit = async (e) => {
+  const handleBlogSubmit = async (e, status = "published") => {
     e.preventDefault();
+    if (loading) return; // guard against double-submit
 
     try {
       setLoading(true);
       const formDataToSend = new FormData();
+      // "draft" keeps it off the public site; "published" publishes it.
+      formDataToSend.append("status", status === "draft" ? "draft" : "published");
 
       // Basic blog information
       formDataToSend.append("title", blog?.title || "");
       formDataToSend.append("author", blog?.author || "");
+      formDataToSend.append("authorRole", blog?.authorRole || "");
+      formDataToSend.append("authorBio", blog?.authorBio || "");
       formDataToSend.append("location", blog?.locaton || "");
       formDataToSend.append("seoTitle", blog?.seoTitle || "");
       formDataToSend.append("seoSlug", blog?.seoSlug || "");
@@ -391,7 +400,10 @@ const PublishBlog = () => {
 
       const response = await updateBlog(formDataToSend).unwrap();
       setLoading(false);
-      showToast(response?.message || "Blog updated successfully", "success");
+      showToast(
+        response?.message || (status === "draft" ? "Saved as draft" : "Blog published"),
+        "success"
+      );
       navigate("/blogs");
     } catch (error) {
       showToast(error?.data?.error || error?.data?.message || "Failed to update blog", "error");
@@ -639,6 +651,44 @@ const PublishBlog = () => {
                     value={blog.seoSlug || ""}
                     onChange={(e) =>
                       handleFirstSectionChange("seoSlug", e.target.value)
+                    }
+                  />
+                </Box>
+              </Grid>
+
+              <Grid item xs={12} sm={5.8} md={3.8} sx={{ width: "100%", mt: 3 }}>
+                <Box sx={{ width: "100%" }}>
+                  <Typography sx={{ color: "#737373", textAlign: "left", mb: 1 }}>
+                    Author Role
+                  </Typography>
+                  <TextField
+                    sx={inputStyle}
+                    size="small"
+                    name="authorRole"
+                    placeholder="e.g. Trip Lead · Hosting since 2021"
+                    value={blog.authorRole || ""}
+                    onChange={(e) =>
+                      handleFirstSectionChange("authorRole", e.target.value)
+                    }
+                  />
+                </Box>
+              </Grid>
+
+              <Grid item xs={12} sx={{ width: "100%", mt: 3 }}>
+                <Box sx={{ width: "100%" }}>
+                  <Typography sx={{ color: "#737373", textAlign: "left", mb: 1 }}>
+                    Author Bio
+                  </Typography>
+                  <TextField
+                    sx={inputStyle}
+                    size="small"
+                    name="authorBio"
+                    placeholder="Short bio shown in the author card under the article"
+                    multiline
+                    fullWidth
+                    value={blog.authorBio || ""}
+                    onChange={(e) =>
+                      handleFirstSectionChange("authorBio", e.target.value)
                     }
                   />
                 </Box>
@@ -936,6 +986,7 @@ const PublishBlog = () => {
             }}
           >
             <Button
+              type="button"
               onClick={() => navigate("/blogs")}
               sx={{
                 color: "#EC3F18",
@@ -953,7 +1004,28 @@ const PublishBlog = () => {
               Cancel
             </Button>
             <Button
+              type="button"
+              disabled={loading}
+              onClick={(e) => handleBlogSubmit(e, "draft")}
+              sx={{
+                color: "#EC3F18",
+                border: "2px solid #EC3F18",
+                borderRadius: "32px",
+                fontWeight: 700,
+                width: "150px",
+                textTransform: "none",
+                "&:hover": {
+                  border: "2px solid #EC3F18",
+                  backgroundColor: "rgba(236, 63, 24, 0.05)",
+                },
+                "&.Mui-disabled": { borderColor: "#F0A08E", color: "#F0A08E" },
+              }}
+            >
+              Save as draft
+            </Button>
+            <Button
               type="submit"
+              disabled={loading}
               sx={{
                 backgroundColor: "#EC3F18",
                 borderRadius: "32px",
@@ -964,6 +1036,7 @@ const PublishBlog = () => {
                 "&:hover": {
                   backgroundColor: "#CD482A",
                 },
+                "&.Mui-disabled": { backgroundColor: "#F0A08E", color: "#fff" },
               }}
             >
               Publish
