@@ -131,6 +131,8 @@ const typeArray = [
 // const reviewName = ["Buttan", "Dubai", "India", "Pakistan"];
 const UpdateTrip = ({ tripData }) => {
   const navigate = useNavigate();
+  // True while an update request is in flight — blocks repeat submissions.
+  const submittingRef = useRef(false);
 
   // Debug: Log trip data when component loads
   console.log("UpdateTrip component loaded with tripData:", tripData);
@@ -1050,6 +1052,9 @@ const UpdateTrip = ({ tripData }) => {
   const handleTripAddSubmit = async (e) => {
     e.preventDefault();
 
+    // Block double-submit while an update is in flight (no lost-update races).
+    if (submittingRef.current) return;
+
     // Set validation attempted flag
     setValidationAttempted(true);
 
@@ -1272,6 +1277,7 @@ const UpdateTrip = ({ tripData }) => {
     }
 
     try {
+      submittingRef.current = true;
       setLoading(true);
 
       console.log("=== TRIP ID VALIDATION ===");
@@ -1354,6 +1360,7 @@ const UpdateTrip = ({ tripData }) => {
         console.error("ERROR: Trip ID is missing from tripData!");
         console.error("tripData object:", tripData);
         showToast("Trip ID is missing. Please refresh and try again.", "error");
+        submittingRef.current = false;
         setLoading(false);
         return;
       }
@@ -1407,6 +1414,7 @@ const UpdateTrip = ({ tripData }) => {
       showToast(response?.message, "success");
       navigate("/trip");
     } catch (error) {
+      submittingRef.current = false;
       setLoading(false);
       console.error("=== ERROR DETAILS ===");
       console.error("Full error object:", error);
@@ -3559,6 +3567,7 @@ const UpdateTrip = ({ tripData }) => {
             </Button>
             <Button
               type="submit"
+              disabled={loading}
               sx={{
                 color: "#fff",
                 background: "#EC3F18",
@@ -3567,9 +3576,10 @@ const UpdateTrip = ({ tripData }) => {
                 "&:hover": {
                   background: "#EC3F18",
                 },
+                "&.Mui-disabled": { background: "#F0A08E", color: "#fff" },
               }}
             >
-              Save
+              {loading ? "Saving…" : "Save"}
             </Button>
           </Box>
         </Container>

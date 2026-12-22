@@ -784,6 +784,14 @@ const AddTrip = () => {
 
   // ── Backend-persisted draft (Save as Draft — survives reload/logout/device) ──
   const navigate = useNavigate();
+  // True while a create request is in flight — blocks repeat submissions.
+  const submittingRef = useRef(false);
+  // Stable per-form-session id so a retried/duplicated POST is deduped server-side.
+  const createReqIdRef = useRef(
+    (typeof crypto !== "undefined" && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : `req_${Date.now()}_${Math.random().toString(36).slice(2)}`
+  );
   const [searchParams] = useSearchParams();
   const resumeDraftId = searchParams.get("draftId");
   const draft = useFormDraft({ formType: "trip", initialRefId: null });
@@ -867,6 +875,10 @@ const AddTrip = () => {
 
   const handleTripAddSubmit = async (e) => {
     e.preventDefault();
+
+    // Idempotency guard: never let a double-click or a second Save on the
+    // still-open form fire a second create (root cause of duplicate trips).
+    if (submittingRef.current) return;
 
     // Set validation attempted flag
     setValidationAttempted(true);
@@ -1001,6 +1013,7 @@ const AddTrip = () => {
     }
 
     try {
+      submittingRef.current = true;
       setLoading(true);
       // Create a new FormData object to append form data and images
       const formDataToSend = new FormData();
@@ -1105,16 +1118,21 @@ const AddTrip = () => {
       // });
       formDataToSend.append("addsection", JSON.stringify(addSection));
       formDataToSend.append("addDays", JSON.stringify(addDay));
+      formDataToSend.append("clientRequestId", createReqIdRef.current);
 
       // Send formDataToSend to the server using AddTrip mutation
       console.log("formDataToSend", formDataToSend);
       const response = await AddTrip(formDataToSend).unwrap();
       console.log("Response from server:", response);
-      setLoading(false);
       showToast(response?.message, "success");
       // Live trip created — discard the draft so it leaves the Drafts tab.
       if (draft.draftId) { try { await draft.remove(); } catch { /* ignore */ } }
+      setLoading(false);
+      // Navigate away so the now-stale form can never create a second trip.
+      // (Editing happens from the trips list via UpdateTrip, which updates by _id.)
+      navigate("/trip");
     } catch (error) {
+      submittingRef.current = false;
       setLoading(false);
       const msg =
         error?.status === 401
@@ -3193,14 +3211,16 @@ const AddTrip = () => {
             </Button>
             <Button
               type="submit"
+              disabled={loading}
               sx={{
                 color: "#fff",
                 background: "#EC3F18",
                 borderRadius: "32px",
                 width: "100px",
+                "&.Mui-disabled": { background: "#F0A08E", color: "#fff" },
               }}
             >
-              Save
+              {loading ? "Saving…" : "Save"}
             </Button>
             </Box>
           </Box>
