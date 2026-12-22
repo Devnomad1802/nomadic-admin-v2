@@ -951,25 +951,29 @@ const UpdateTrip = ({ tripData }) => {
   // };
   // Gallary
   const handleGallaryImageChange = async (event) => {
-    const files = event.target.files;
-    const images = Array.from(files); // Convert FileList to array
+    const images = Array.from(event.target.files || []);
+    // Cancelling the picker yields no files — never clear the existing gallery.
+    if (images.length === 0) return;
+    // Reset the input now (before awaiting) so the same file can be reselected.
+    event.target.value = "";
 
-    // Compress all images before setting them to state
+    // Compress, then APPEND to any already-selected new images (functional
+    // update prevents a stale closure or a concurrent batch from overwriting).
     try {
       const compressedImages = await Promise.all(
         images.map((file) => compressImage(file, 2, 1920)) // Max 2MB, 1920px each
       );
-      setFormData({
-        ...formData,
-        gallaryImages: compressedImages,
-      });
+      setFormData((prev) => ({
+        ...prev,
+        gallaryImages: [...(prev.gallaryImages || []), ...compressedImages],
+      }));
     } catch (error) {
       console.error("Error compressing gallery images:", error);
-      // If compression fails, use original files
-      setFormData({
-        ...formData,
-        gallaryImages: images,
-      });
+      // If compression fails, append the originals.
+      setFormData((prev) => ({
+        ...prev,
+        gallaryImages: [...(prev.gallaryImages || []), ...images],
+      }));
     }
   };
 
@@ -1008,20 +1012,15 @@ const UpdateTrip = ({ tripData }) => {
     }));
   };
 
-  // Handle existing gallery images removal
+  // Handle existing (already-saved) gallery image removal.
+  // Filter the CURRENT in-state list, not the original tripData — otherwise a
+  // second removal re-introduces an image removed earlier in the same session.
   const handleExistingGalleryRemove = (index) => {
-    const existingImages = (() => {
-      try {
-        return JSON.parse(tripData?.gallaryImages || "[]");
-      } catch (error) {
-        console.warn("Failed to parse gallaryImages:", error);
-        return [];
-      }
-    })();
-    const updatedImages = existingImages.filter((_, i) => i !== index);
     setFormData((prevState) => ({
       ...prevState,
-      existingGalleryImages: updatedImages,
+      existingGalleryImages: (prevState.existingGalleryImages || []).filter(
+        (_, i) => i !== index
+      ),
     }));
   };
   //

@@ -729,12 +729,17 @@ const AddTrip = () => {
     }));
   };
   const handleGallaryImageChange = (event) => {
-    const files = event.target.files;
-    const images = Array.from(files); // Convert FileList to array
-    setFormData({
-      ...formData,
-      gallaryImages: images,
-    });
+    const picked = Array.from(event.target.files || []);
+    // Cancelling the picker yields no files — never clear the existing gallery.
+    if (picked.length === 0) return;
+    // Append to what's already selected (functional update avoids a stale
+    // closure overwriting a concurrent/previous batch).
+    setFormData((prev) => ({
+      ...prev,
+      gallaryImages: [...(prev.gallaryImages || []), ...picked],
+    }));
+    // Reset the input so the same file can be re-selected if intended.
+    event.target.value = "";
   };
 
   // Image preview handlers
