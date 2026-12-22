@@ -6,10 +6,13 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import {
+  Badge,
   Box,
   Container,
   IconButton,
   InputAdornment,
+  Tab,
+  Tabs,
   TextField,
   Tooltip,
   Typography,
@@ -143,12 +146,19 @@ const Blogs = () => {
 
   const [blogsData, setBlogsData] = useState([]);
   const [deletripId, setDeleteTripId] = useState("");
+  // 0 = Published, 1 = Drafts (mirrors the Add Trip list's Drafts tab).
+  const [blogTab, setBlogTab] = useState(0);
 
   console.log("blogsData", blogsData);
   useEffect(() => {
     setBlogsData(responseData?.data);
   }, [isLoading, error, responseData]);
   const navigate = useNavigate();
+
+  const allBlogs = Array.isArray(blogsData) ? blogsData : [];
+  const draftBlogs = allBlogs.filter((b) => b?.status === "draft");
+  const publishedBlogs = allBlogs.filter((b) => b?.status !== "draft");
+  const visibleBlogs = blogTab === 1 ? draftBlogs : publishedBlogs;
 
   const viewApplication = (id, row) => {
     navigate("/blogs/publishBlog", {
@@ -191,6 +201,29 @@ const Blogs = () => {
           setDelModal={setDelModal}
           deletripId={deletripId}
         />
+        <Tabs
+          value={blogTab}
+          onChange={(_e, v) => setBlogTab(v)}
+          sx={{ mb: 1, "& .MuiTabs-indicator": { backgroundColor: "#CD482A" } }}
+        >
+          <Tab
+            label="Published"
+            sx={{ textTransform: "none", fontWeight: 600, color: "#374151", "&.Mui-selected": { color: "#CD482A" } }}
+          />
+          <Tab
+            sx={{ textTransform: "none", fontWeight: 600, color: "#374151", "&.Mui-selected": { color: "#CD482A" } }}
+            label={
+              <Badge badgeContent={draftBlogs.length} color="primary" sx={{ "& .MuiBadge-badge": { right: -16, top: 2 } }}>
+                <span style={{ color: "inherit" }}>Drafts</span>
+              </Badge>
+            }
+          />
+        </Tabs>
+        {blogTab === 1 && draftBlogs.length === 0 && (
+          <Typography sx={{ color: "#6D7280", fontSize: 14, py: 3, textAlign: "center" }}>
+            No drafts yet. Use “Save as draft” in the blog editor to keep a blog here without publishing it.
+          </Typography>
+        )}
         <TableContainer
           sx={{
             "& .MuiTableCell-root": {
@@ -368,8 +401,8 @@ const Blogs = () => {
               </TableRow>
             </TableHead>
             <TableBody sx={{ color: "#fff" }}>
-              {blogsData &&
-                blogsData?.map((row, index) => (
+              {visibleBlogs &&
+                visibleBlogs?.map((row, index) => (
                   <TableRow
                     key={index}
                     sx={{
