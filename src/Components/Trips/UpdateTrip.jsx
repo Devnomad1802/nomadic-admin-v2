@@ -384,6 +384,8 @@ const UpdateTrip = ({ tripData }) => {
           tripData?.partialPaymentEnabled === undefined
             ? Number(tripData?.firstBookingPrice) > 0
             : !!tripData.partialPaymentEnabled,
+        balanceDueDays:
+          Number(tripData?.balanceDueDays) > 0 ? String(tripData.balanceDueDays) : "",
         gallaryImages: [], // Empty array - for new images only
         existingGalleryImages: safeJsonParse(tripData?.gallaryImages, []),
         itenarryImg: tripData?.itenarryImg || "",
@@ -546,6 +548,7 @@ const UpdateTrip = ({ tripData }) => {
     date: "",
     firstBookingPrice: "",
     partialPaymentEnabled: true,
+    balanceDueDays: "",
     price: null,
     strikePrice: "",
     commissionRate: "",
@@ -1292,6 +1295,7 @@ const UpdateTrip = ({ tripData }) => {
       formDataToSend.append('days', formData?.days || '');
       formDataToSend.append('firstBookingPrice', formData.partialPaymentEnabled === false ? '' : (formData?.firstBookingPrice || ''));
       formDataToSend.append('partialPaymentEnabled', formData.partialPaymentEnabled === false ? 'false' : 'true');
+      formDataToSend.append('balanceDueDays', formData.partialPaymentEnabled === false ? '' : (formData?.balanceDueDays || ''));
       formDataToSend.append('location', formData?.location || '');
       formDataToSend.append('pickUp', formData?.pickUp || '');
       formDataToSend.append('dropOff', formData?.dropOff || '');
@@ -1671,8 +1675,29 @@ const UpdateTrip = ({ tripData }) => {
                 <Typography sx={{ color: "#9A9080", fontSize: 12, mt: 0.5, textAlign: "left" }}>
                   {formData.partialPaymentEnabled === false
                     ? "Customers pay the full amount. Booking amount is ignored."
-                    : "Customers may pay the Booking Amount (First Booking Price) now; balance is due 15 days before departure."}
+                    : `Customers may pay the Booking Amount (First Booking Price) now; balance is due ${Number(formData.balanceDueDays) > 0 ? formData.balanceDueDays : 15} days before departure.`}
                 </Typography>
+
+                {formData.partialPaymentEnabled !== false && (
+                  <Box sx={{ mt: 2, maxWidth: 320 }}>
+                    <Typography sx={{ color: "#737373", textAlign: "left", mb: 0.5, fontSize: 14 }}>
+                      Balance due (days before departure)
+                    </Typography>
+                    <TextField
+                      type="number"
+                      size="small"
+                      fullWidth
+                      name="balanceDueDays"
+                      placeholder="15"
+                      value={formData.balanceDueDays ?? ""}
+                      onChange={(e) => handleChange("balanceDueDays", e.target.value)}
+                      inputProps={{ min: 1, step: 1 }}
+                    />
+                    <Typography sx={{ color: "#9A9080", fontSize: 12, mt: 0.5, textAlign: "left" }}>
+                      Leave blank to use the platform default (15 days).
+                    </Typography>
+                  </Box>
+                )}
               </Box>
             </Grid>
           </Grid>
