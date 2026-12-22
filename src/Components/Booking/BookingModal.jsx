@@ -58,6 +58,10 @@ export default function BookingModal({
   };
   const totalAmount = getTotalAmount();
   const gstTax = Number(booking?.cardData?.gstTax || 0);
+  // Per-trip balance-due window (snapshotted on the booking); fall back to 15.
+  const balanceDueDays = Number(booking?.paymentDetail?.balanceDueDays) > 0
+    ? Number(booking.paymentDetail.balanceDueDays)
+    : 15;
   const discount = Number(booking?.coupenDiscount || 0);
   const finalAmount = booking?.total || 0;
 
@@ -436,7 +440,7 @@ export default function BookingModal({
                   </Typography>
                   <Typography sx={{ fontSize: "11px", color: "#B45309" }}>
                     {booking?.cardData?.cardDate?.batchDate
-                      ? `Due by: ${new Date(new Date(booking.cardData.cardDate.batchDate).getTime() - 15 * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", {
+                      ? `Due by: ${new Date(new Date(booking.cardData.cardDate.batchDate).getTime() - balanceDueDays * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
                         year: "numeric",
@@ -444,7 +448,7 @@ export default function BookingModal({
                       : "Due date not available"}
                   </Typography>
                   <Typography sx={{ fontSize: "10px", color: "#B45309", mt: 0.5, fontStyle: "italic" }}>
-                    * Must be paid 15 days before departure
+                    * Must be paid {balanceDueDays} days before departure
                   </Typography>
                 </Box>
               )}

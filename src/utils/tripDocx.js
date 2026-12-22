@@ -95,7 +95,7 @@ export const downloadTripDocx = async (trip) => {
   if (partialOn) {
     children.push(
       kv("Booking amount", inr(trip?.firstBookingPrice)),
-      kv("Balance due", "15 days before the selected batch departure date"),
+      kv("Balance due", `${Number(trip?.balanceDueDays) > 0 ? trip.balanceDueDays : 15} days before the selected batch departure date`),
     );
   }
   children.push(
@@ -168,7 +168,7 @@ export const downloadTripDocx = async (trip) => {
     h2("Payment Terms"),
     bullet("Payments are collected securely via Razorpay on nomadictownies.com."),
     bullet(partialOn
-      ? `Book with ${inr(trip?.firstBookingPrice)}; the balance is due 15 days before departure.`
+      ? `Book with ${inr(trip?.firstBookingPrice)}; the balance is due ${Number(trip?.balanceDueDays) > 0 ? trip.balanceDueDays : 15} days before departure.`
       : "The full amount is payable at the time of booking."),
     bullet("GST @ 5% is added at checkout."),
   );
