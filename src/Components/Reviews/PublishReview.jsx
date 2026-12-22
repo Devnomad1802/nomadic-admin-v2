@@ -25,20 +25,29 @@ const PublishReview = () => {
   console.log("RowData", rowData);
 
   useEffect(() => {
-    setReview({
+    // Functional update so profileimage (a new File the user may pick) and any
+    // other local edits are preserved; prefill every saved field.
+    setReview((prev) => ({
+      ...prev,
       title: rowData?.Title || "",
       job: rowData?.Job || "",
       name: rowData?.Name || "",
       rating: rowData?.rating,
       Review: rowData?.Review || "",
-    });
-  }, [
-    rowData?.Job,
-    rowData?.Name,
-    rowData?.Review,
-    rowData?.Title,
-    rowData?.rating,
-  ]);
+      source: rowData?.source || "manual",
+      location: rowData?.location || "",
+      tripName: rowData?.tripName || "",
+    }));
+  }, [rowData]);
+
+  // Existing image is a URL string; a newly picked one is a File/Blob.
+  const getImagePreview = (image) => {
+    if (!image) return null;
+    if (image instanceof File || image instanceof Blob) {
+      return URL.createObjectURL(image);
+    }
+    return image;
+  };
 
   const rating = [
     {
@@ -84,6 +93,9 @@ const PublishReview = () => {
     rating: "",
     profileimage: null,
     Review: "",
+    source: "manual",
+    location: "",
+    tripName: "",
   });
 
   const handleChange = (name, value) => {
@@ -112,14 +124,22 @@ const PublishReview = () => {
     try {
       setLoading(true);
 
-      const res = await updateReview({
-        Name: review?.name,
-        Title: review?.title,
-        Review: review?.Review,
-        rating: review?.rating,
-        Job: review?.job,
-        _id: rowData?._id,
-      }).unwrap();
+      const formDataToSend = new FormData();
+      formDataToSend.append("_id", rowData?._id || "");
+      formDataToSend.append("Name", review?.name || "");
+      formDataToSend.append("Title", review?.title || "");
+      formDataToSend.append("Review", review?.Review || "");
+      formDataToSend.append("rating", review?.rating ?? "");
+      formDataToSend.append("Job", review?.job || "");
+      formDataToSend.append("source", review?.source || "manual");
+      formDataToSend.append("location", review?.location || "");
+      formDataToSend.append("tripName", review?.tripName || "");
+      // Only send a new profile image when the user picked one.
+      if (review?.profileimage instanceof File) {
+        formDataToSend.append("Profile_Image", review.profileimage);
+      }
+
+      const res = await updateReview(formDataToSend).unwrap();
       console.log("res.....", res);
       setLoading(false);
       showToast(res?.message, "success");
@@ -183,7 +203,7 @@ const PublishReview = () => {
                       mb: 1,
                     }}
                   >
-                    title
+                    Title
                   </Typography>
 
                   <>
@@ -212,7 +232,7 @@ const PublishReview = () => {
                       mb: 1,
                     }}
                   >
-                    name
+                    Name
                   </Typography>
 
                   <>
@@ -241,7 +261,7 @@ const PublishReview = () => {
                       mb: 1,
                     }}
                   >
-                    job
+                    Job
                   </Typography>
 
                   <>
@@ -299,6 +319,102 @@ const PublishReview = () => {
                   </TextField>
                 </Box>
               </Grid>
+
+              {/* Profile Image */}
+              <Grid item xs={12} sm={5.8} md={3.8} sx={{ width: "100%", mt: 3 }}>
+                <Box sx={{ width: "100%" }}>
+                  <Typography sx={{ color: "#737373", textAlign: "left", mb: 1 }}>
+                    Profile Image
+                  </Typography>
+                  {getImagePreview(review.profileimage) ||
+                  rowData?.Profile_Image ? (
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                      <img
+                        src={
+                          getImagePreview(review.profileimage) ||
+                          rowData?.Profile_Image
+                        }
+                        alt="Profile preview"
+                        style={{
+                          width: "62px",
+                          height: "62px",
+                          borderRadius: "50%",
+                          objectFit: "cover",
+                          border: "1px solid #E7E7E7",
+                        }}
+                      />
+                      <Button component="label" sx={{ textTransform: "none", color: "#EC3F18" }}>
+                        Change
+                        <input
+                          hidden
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) =>
+                            handleFileChange("profileimage", e.target.files[0])
+                          }
+                        />
+                      </Button>
+                    </Box>
+                  ) : (
+                    <TextField
+                      sx={inputStyle}
+                      size="small"
+                      type="file"
+                      inputProps={{ accept: "image/*" }}
+                      onChange={(e) =>
+                        handleFileChange("profileimage", e.target.files[0])
+                      }
+                    />
+                  )}
+                </Box>
+              </Grid>
+
+              {/* Source / Location / Trip (brand review metadata) */}
+              <Grid item xs={12} sm={5.8} md={3.8} sx={{ width: "100%", mt: 3 }}>
+                <Box sx={{ width: "100%" }}>
+                  <Typography sx={{ color: "#737373", textAlign: "left", mb: 1 }}>
+                    Source
+                  </Typography>
+                  <TextField
+                    sx={inputStyle2}
+                    select
+                    value={review.source || "manual"}
+                    style={{ minWidth: "100px" }}
+                    size="small"
+                    onChange={(e) => handleChange("source", e.target.value)}
+                  >
+                    <MenuItem value="manual">Manual</MenuItem>
+                    <MenuItem value="google">Google</MenuItem>
+                  </TextField>
+                </Box>
+              </Grid>
+              <Grid item xs={12} sm={5.8} md={3.8} sx={{ width: "100%", mt: 3 }}>
+                <Box sx={{ width: "100%" }}>
+                  <Typography sx={{ color: "#737373", textAlign: "left", mb: 1 }}>
+                    Location
+                  </Typography>
+                  <TextField
+                    sx={inputStyle}
+                    size="small"
+                    placeholder="e.g. Goa, India"
+                    value={review.location || ""}
+                    onChange={(e) => handleChange("location", e.target.value)}
+                  />
+                </Box>
+              </Grid>
+              <Grid item xs={12} sm={5.8} md={3.8} sx={{ width: "100%", mt: 3 }}>
+                <Box sx={{ width: "100%" }}>
+                  <Typography sx={{ color: "#737373", textAlign: "left", mb: 1 }}>
+                    Trip (optional)
+                  </Typography>
+                  <TextField
+                    sx={inputStyle}
+                    size="small"
+                    value={review.tripName || ""}
+                    onChange={(e) => handleChange("tripName", e.target.value)}
+                  />
+                </Box>
+              </Grid>
             </Grid>
             <Box
               sx={{
@@ -345,6 +461,8 @@ const PublishReview = () => {
               }}
             >
               <Button
+                type="button"
+                onClick={() => navigate("/reviews")}
                 sx={{
                   color: "#EC3F18",
                   border: "2px solid #EC3F18",

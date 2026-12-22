@@ -16,10 +16,12 @@ const ReviewApi = api.injectEndpoints({
 
     // --------- update Rewies ------------
     updateReview: builder.mutation({
-      query: ({ Name, Title, Review, rating, Job, _id, source, location, tripName }) => ({
+      // Accepts FormData so an optional new Profile_Image file can be sent
+      // alongside the text fields (source/location/tripName included).
+      query: (formDataToSend) => ({
         url: "/updateReview",
         method: "POST",
-        body: { Name, Title, Review, rating, Job, _id, source, location, tripName },
+        body: formDataToSend,
       }),
       invalidatesTags: ["Reviews"],
     }),

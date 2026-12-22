@@ -143,7 +143,9 @@ function ResponsiveDrawer(props) {
     {};
   const editTitle =
     editItem?.title ||
+    editItem?.Title ||
     editItem?.name ||
+    editItem?.Name ||
     editItem?.fullName ||
     editItem?.couponTitle ||
     editItem?.couponCode ||
