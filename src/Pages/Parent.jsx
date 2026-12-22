@@ -128,7 +128,27 @@ function ResponsiveDrawer(props) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [isClosing, setIsClosing] = React.useState(false);
 
-  const { pathname } = useLocation();
+  const { pathname, state: locationState } = useLocation();
+
+  // The edit/detail routes are opened with the selected record in router state
+  // (under route-specific keys). Resolve the record's own title so the header
+  // shows it instead of a hardcoded placeholder.
+  const editItem =
+    locationState?.RowData ||
+    locationState?.tripData ||
+    locationState?.rowData ||
+    locationState?.vender ||
+    locationState?.copon ||
+    locationState?.row ||
+    {};
+  const editTitle =
+    editItem?.title ||
+    editItem?.name ||
+    editItem?.fullName ||
+    editItem?.couponTitle ||
+    editItem?.couponCode ||
+    editItem?.code ||
+    "";
 
   const isTrip = pathname.includes("/trip");
   const isAddTrip = pathname.includes("/trip/addtrip");
@@ -442,7 +462,7 @@ function ResponsiveDrawer(props) {
                           fontWeight: 500,
                         }}
                       >
-                        Explore Bhutan
+                        {editTitle || "Trip"}
                       </Typography>
                     </Box>
                     <Box
@@ -605,7 +625,7 @@ function ResponsiveDrawer(props) {
                         fontWeight: 500,
                       }}
                     >
-                      Jhon Deo
+                      {editTitle || "User"}
                     </Typography>
                   </Box>
                   <Box
@@ -865,6 +885,41 @@ function ResponsiveDrawer(props) {
                 <Box
                   sx={{
                     display: "flex",
+                    justifyContent: "flex-start",
+                    alignItems: "center",
+                    gap: "0px 0px",
+                  }}
+                >
+                  <ArrowBackIosIcon
+                    onClick={() => {
+                      navigate(-1);
+                    }}
+                    sx={{
+                      fontWeight: "300",
+                      color: { xs: "#fff", md: "#000" },
+                    }}
+                  />
+
+                  <Typography
+                    variant="h6"
+                    noWrap
+                    component="div"
+                    sx={{
+                      color: { xs: "#fff", md: "#000" },
+                      fontSize: { xs: "16px", sm: "18px", md: "23px" },
+                      fontWeight: 500,
+                    }}
+                  >
+                    Add Blog
+                  </Typography>
+                </Box>
+              </>
+            ) : isBlog && isPublishBlog && !isAddBlog ? (
+              <>
+                {" "}
+                <Box
+                  sx={{
+                    display: "flex",
                     justifyContent: { xs: "flex-start", md: "space-between" },
                     alignItems: "center",
                     gap: "0px 10px",
@@ -900,7 +955,7 @@ function ResponsiveDrawer(props) {
                         fontWeight: 500,
                       }}
                     >
-                      Explore Bhutan
+                      {editTitle || "Edit Blog"}
                     </Typography>
                   </Box>
                   <Box
@@ -941,41 +996,6 @@ function ResponsiveDrawer(props) {
                       />
                     </FormGroup>
                   </Box>
-                </Box>
-              </>
-            ) : isBlog && isPublishBlog && !isAddBlog ? (
-              <>
-                {" "}
-                <Box
-                  sx={{
-                    display: "flex",
-                    justifyContent: "flex-start",
-                    alignItems: "center",
-                    gap: "0px 0px",
-                  }}
-                >
-                  <ArrowBackIosIcon
-                    onClick={() => {
-                      navigate(-1);
-                    }}
-                    sx={{
-                      fontWeight: "300",
-                      color: { xs: "#fff", md: "#000" },
-                    }}
-                  />
-
-                  <Typography
-                    variant="h6"
-                    noWrap
-                    component="div"
-                    sx={{
-                      color: { xs: "#fff", md: "#000" },
-                      fontSize: { xs: "16px", sm: "18px", md: "23px" },
-                      fontWeight: 500,
-                    }}
-                  >
-                    Add Blog
-                  </Typography>
                 </Box>
               </>
             ) : null // Handle other cases if needed
@@ -1041,6 +1061,41 @@ function ResponsiveDrawer(props) {
                 <Box
                   sx={{
                     display: "flex",
+                    justifyContent: "flex-start",
+                    alignItems: "center",
+                    gap: "0px 0px",
+                  }}
+                >
+                  <ArrowBackIosIcon
+                    onClick={() => {
+                      navigate(-1);
+                    }}
+                    sx={{
+                      fontWeight: "300",
+                      color: { xs: "#fff", md: "#000" },
+                    }}
+                  />
+
+                  <Typography
+                    variant="h6"
+                    noWrap
+                    component="div"
+                    sx={{
+                      color: { xs: "#fff", md: "#000" },
+                      fontSize: { xs: "16px", sm: "18px", md: "23px" },
+                      fontWeight: 500,
+                    }}
+                  >
+                    Add Review
+                  </Typography>
+                </Box>
+              </>
+            ) : isReviews && isPublishReview && !isAddReview ? (
+              <>
+                {" "}
+                <Box
+                  sx={{
+                    display: "flex",
                     justifyContent: { xs: "flex-start", md: "space-between" },
                     alignItems: "center",
                     gap: "0px 10px",
@@ -1076,7 +1131,7 @@ function ResponsiveDrawer(props) {
                         fontWeight: 500,
                       }}
                     >
-                      Add Review
+                      {editTitle || "Edit Review"}
                     </Typography>
                   </Box>
                   <Box
@@ -1117,41 +1172,6 @@ function ResponsiveDrawer(props) {
                       />
                     </FormGroup>
                   </Box>
-                </Box>
-              </>
-            ) : isReviews && isPublishReview && !isAddReview ? (
-              <>
-                {" "}
-                <Box
-                  sx={{
-                    display: "flex",
-                    justifyContent: "flex-start",
-                    alignItems: "center",
-                    gap: "0px 0px",
-                  }}
-                >
-                  <ArrowBackIosIcon
-                    onClick={() => {
-                      navigate(-1);
-                    }}
-                    sx={{
-                      fontWeight: "300",
-                      color: { xs: "#fff", md: "#000" },
-                    }}
-                  />
-
-                  <Typography
-                    variant="h6"
-                    noWrap
-                    component="div"
-                    sx={{
-                      color: { xs: "#fff", md: "#000" },
-                      fontSize: { xs: "16px", sm: "18px", md: "23px" },
-                      fontWeight: 500,
-                    }}
-                  >
-                    Explore Bhutan
-                  </Typography>
                 </Box>
               </>
             ) : null // Handle other cases if needed
@@ -1253,7 +1273,7 @@ function ResponsiveDrawer(props) {
                         fontWeight: 500,
                       }}
                     >
-                      Explore Bhutan
+                      Add Vendors
                     </Typography>
                   </Box>
                 </Box>
@@ -1299,7 +1319,7 @@ function ResponsiveDrawer(props) {
                       fontWeight: 500,
                     }}
                   >
-                    John Doe
+                    {editTitle || "Vendor"}
                   </Typography>
                 </Box>
                 <Box
@@ -1489,7 +1509,7 @@ function ResponsiveDrawer(props) {
                       fontWeight: 500,
                     }}
                   >
-                    Get 15% Off
+                    {editTitle || "Coupon"}
                   </Typography>
                 </Box>
                 <Box

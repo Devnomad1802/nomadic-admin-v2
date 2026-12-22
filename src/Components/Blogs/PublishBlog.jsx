@@ -87,6 +87,8 @@ const PublishBlog = () => {
     bannerImage: null,
     title: "",
     author: "",
+    authorRole: "",
+    authorBio: "",
     locaton: "",
     seoTitle: "",
     seoSlug: "",
@@ -113,6 +115,8 @@ const PublishBlog = () => {
         bannerImage: null, // Keep as null, use RowData.Banner_Image for preview
         title: RowData?.title || "",
         author: RowData?.author || "",
+        authorRole: RowData?.authorRole || "",
+        authorBio: RowData?.authorBio || "",
         locaton: RowData?.location || "",
         seoTitle: RowData?.seoTitle || "",
         seoSlug: RowData?.seoSlug || "",
@@ -299,6 +303,8 @@ const PublishBlog = () => {
       // Basic blog information
       formDataToSend.append("title", blog?.title || "");
       formDataToSend.append("author", blog?.author || "");
+      formDataToSend.append("authorRole", blog?.authorRole || "");
+      formDataToSend.append("authorBio", blog?.authorBio || "");
       formDataToSend.append("location", blog?.locaton || "");
       formDataToSend.append("seoTitle", blog?.seoTitle || "");
       formDataToSend.append("seoSlug", blog?.seoSlug || "");
@@ -645,6 +651,44 @@ const PublishBlog = () => {
                     value={blog.seoSlug || ""}
                     onChange={(e) =>
                       handleFirstSectionChange("seoSlug", e.target.value)
+                    }
+                  />
+                </Box>
+              </Grid>
+
+              <Grid item xs={12} sm={5.8} md={3.8} sx={{ width: "100%", mt: 3 }}>
+                <Box sx={{ width: "100%" }}>
+                  <Typography sx={{ color: "#737373", textAlign: "left", mb: 1 }}>
+                    Author Role
+                  </Typography>
+                  <TextField
+                    sx={inputStyle}
+                    size="small"
+                    name="authorRole"
+                    placeholder="e.g. Trip Lead · Hosting since 2021"
+                    value={blog.authorRole || ""}
+                    onChange={(e) =>
+                      handleFirstSectionChange("authorRole", e.target.value)
+                    }
+                  />
+                </Box>
+              </Grid>
+
+              <Grid item xs={12} sx={{ width: "100%", mt: 3 }}>
+                <Box sx={{ width: "100%" }}>
+                  <Typography sx={{ color: "#737373", textAlign: "left", mb: 1 }}>
+                    Author Bio
+                  </Typography>
+                  <TextField
+                    sx={inputStyle}
+                    size="small"
+                    name="authorBio"
+                    placeholder="Short bio shown in the author card under the article"
+                    multiline
+                    fullWidth
+                    value={blog.authorBio || ""}
+                    onChange={(e) =>
+                      handleFirstSectionChange("authorBio", e.target.value)
                     }
                   />
                 </Box>
