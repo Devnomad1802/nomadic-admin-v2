@@ -286,12 +286,15 @@ const PublishBlog = () => {
 
   const [updateBlog] = useUpdateBlogMutation();
 
-  const handleBlogSubmit = async (e) => {
+  const handleBlogSubmit = async (e, status = "published") => {
     e.preventDefault();
+    if (loading) return; // guard against double-submit
 
     try {
       setLoading(true);
       const formDataToSend = new FormData();
+      // "draft" keeps it off the public site; "published" publishes it.
+      formDataToSend.append("status", status === "draft" ? "draft" : "published");
 
       // Basic blog information
       formDataToSend.append("title", blog?.title || "");
@@ -391,7 +394,10 @@ const PublishBlog = () => {
 
       const response = await updateBlog(formDataToSend).unwrap();
       setLoading(false);
-      showToast(response?.message || "Blog updated successfully", "success");
+      showToast(
+        response?.message || (status === "draft" ? "Saved as draft" : "Blog published"),
+        "success"
+      );
       navigate("/blogs");
     } catch (error) {
       showToast(error?.data?.error || error?.data?.message || "Failed to update blog", "error");
@@ -936,6 +942,7 @@ const PublishBlog = () => {
             }}
           >
             <Button
+              type="button"
               onClick={() => navigate("/blogs")}
               sx={{
                 color: "#EC3F18",
@@ -953,7 +960,28 @@ const PublishBlog = () => {
               Cancel
             </Button>
             <Button
+              type="button"
+              disabled={loading}
+              onClick={(e) => handleBlogSubmit(e, "draft")}
+              sx={{
+                color: "#EC3F18",
+                border: "2px solid #EC3F18",
+                borderRadius: "32px",
+                fontWeight: 700,
+                width: "150px",
+                textTransform: "none",
+                "&:hover": {
+                  border: "2px solid #EC3F18",
+                  backgroundColor: "rgba(236, 63, 24, 0.05)",
+                },
+                "&.Mui-disabled": { borderColor: "#F0A08E", color: "#F0A08E" },
+              }}
+            >
+              Save as draft
+            </Button>
+            <Button
               type="submit"
+              disabled={loading}
               sx={{
                 backgroundColor: "#EC3F18",
                 borderRadius: "32px",
@@ -964,6 +992,7 @@ const PublishBlog = () => {
                 "&:hover": {
                   backgroundColor: "#CD482A",
                 },
+                "&.Mui-disabled": { backgroundColor: "#F0A08E", color: "#fff" },
               }}
             >
               Publish

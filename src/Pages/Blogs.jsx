@@ -477,16 +477,26 @@ const Blogs = () => {
                         borderRadius: index === 4 ? "0px 0px 30px 0px" : "",
                       }}
                     >
-                      {/* {row.bitcoinSV1} */}
-                      <Typography
-                        sx={{
-                          color: "#6D7280",
-                          fontSize: "13px",
-                          fontWeight: "300",
-                        }}
-                      >
-                        {row.status}
-                      </Typography>
+                      {(() => {
+                        const isDraft = row?.status === "draft";
+                        return (
+                          <Typography
+                            component="span"
+                            sx={{
+                              display: "inline-block",
+                              px: 1.25,
+                              py: 0.25,
+                              borderRadius: "999px",
+                              fontSize: "12px",
+                              fontWeight: 600,
+                              color: isDraft ? "#92400E" : "#166534",
+                              backgroundColor: isDraft ? "#FEF3C7" : "#DCFCE7",
+                            }}
+                          >
+                            {isDraft ? "Draft" : "Published"}
+                          </Typography>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell
                       align="center"

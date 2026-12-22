@@ -8,6 +8,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { inputStyle } from "../Trips/AddTrip";
 import { Delete, Add } from "@mui/icons-material";
 import { useAddBlogMutation } from "../../Redux/services";
@@ -48,6 +49,7 @@ const array = [
 ];
 
 const AddBlog = () => {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [alertState, setAlertState] = useState({
     open: false,
@@ -172,12 +174,15 @@ const AddBlog = () => {
 
   const [AddBlog] = useAddBlogMutation();
 
-  const handleBlogSubmit = async (e) => {
+  const handleBlogSubmit = async (e, status = "published") => {
     e.preventDefault();
+    if (loading) return; // guard against double-submit
 
     try {
       setLoading(true);
       const formDataToSend = new FormData();
+      // "draft" keeps the blog off the public site; "published" goes live.
+      formDataToSend.append("status", status === "draft" ? "draft" : "published");
 
       // Basic blog information
       formDataToSend.append("title", blog?.title || "");
@@ -262,32 +267,12 @@ const AddBlog = () => {
 
       const response = await AddBlog(formDataToSend).unwrap();
       setLoading(false);
-      showToast(response?.message || "Blog created successfully", "success");
-
-      // Reset form after successful submission
-      setBlog({
-        bannerImage: null,
-        title: "",
-        author: "",
-        locaton: "",
-        seoTitle: "",
-        seoSlug: "",
-        metaDescription: "",
-      });
-
-      // Reset content items to default (one content and one image)
-      setContentItems([
-        {
-          id: Date.now(),
-          type: "content",
-          content: "",
-        },
-        {
-          id: Date.now() + 1,
-          type: "image",
-          image: null,
-        },
-      ]);
+      showToast(
+        response?.message || (status === "draft" ? "Draft saved" : "Blog published"),
+        "success"
+      );
+      // Go to the list so the new blog/draft is visible and can be published later.
+      navigate("/blogs");
     } catch (error) {
       showToast(error?.data?.error || error?.data?.message || "Failed to create blog", "error");
       console.error("Error", error);
@@ -867,6 +852,8 @@ const AddBlog = () => {
             }}
           >
             <Button
+              type="button"
+              onClick={() => navigate("/blogs")}
               sx={{
                 color: "#EC3F18",
                 border: "2px solid #EC3F18",
@@ -883,7 +870,28 @@ const AddBlog = () => {
               Cancel
             </Button>
             <Button
+              type="button"
+              disabled={loading}
+              onClick={(e) => handleBlogSubmit(e, "draft")}
+              sx={{
+                color: "#EC3F18",
+                border: "2px solid #EC3F18",
+                borderRadius: "32px",
+                fontWeight: 700,
+                width: "150px",
+                textTransform: "none",
+                "&:hover": {
+                  border: "2px solid #EC3F18",
+                  backgroundColor: "rgba(236, 63, 24, 0.05)",
+                },
+                "&.Mui-disabled": { borderColor: "#F0A08E", color: "#F0A08E" },
+              }}
+            >
+              Save as draft
+            </Button>
+            <Button
               type="submit"
+              disabled={loading}
               sx={{
                 backgroundColor: "#EC3F18",
                 borderRadius: "32px",
@@ -894,9 +902,10 @@ const AddBlog = () => {
                 "&:hover": {
                   backgroundColor: "#CD482A",
                 },
+                "&.Mui-disabled": { backgroundColor: "#F0A08E", color: "#fff" },
               }}
             >
-              Save
+              Publish
             </Button>
           </Box>
         </Container>

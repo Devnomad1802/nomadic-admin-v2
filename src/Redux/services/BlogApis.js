@@ -27,8 +27,10 @@ const BlogApis = api.injectEndpoints({
 
     // ---------------- Get All Bloges -----------
     getAllBlogs: builder.query({
+      // Admin must see drafts too (the public site uses the same route without
+      // this flag and therefore only receives published blogs).
       query: () => ({
-        url: "/getAllBlogs",
+        url: "/getAllBlogs?includeDrafts=true",
         method: "GET",
       }),
       providesTags: ["Blogs"],
