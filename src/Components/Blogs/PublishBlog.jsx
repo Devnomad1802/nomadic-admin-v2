@@ -216,9 +216,21 @@ const PublishBlog = () => {
     setBlog({ ...blog, [name]: value });
   };
 
+  // True once the saved banner has been removed in this editor, so the
+  // preview stops falling back to it and the Upload button shows instead.
+  const [bannerRemoved, setBannerRemoved] = useState(false);
+
   const handleBannerImageChange = (e) => {
     const file = e.target.files[0];
+    if (!file) return;
     setBlog({ ...blog, bannerImage: file });
+    // Let the same file be picked again after a later delete.
+    e.target.value = "";
+  };
+
+  const handleBannerDelete = () => {
+    setBlog({ ...blog, bannerImage: null });
+    setBannerRemoved(true);
   };
 
   // Handle content change for a specific section
@@ -293,6 +305,12 @@ const PublishBlog = () => {
   const handleBlogSubmit = async (e, status = "published") => {
     e.preventDefault();
     if (loading) return; // guard against double-submit
+
+    // The banner is required: if the saved one was removed, a new one must be chosen.
+    if (bannerRemoved && !blog?.bannerImage) {
+      showToast("Please upload a new banner image before saving.", "error");
+      return;
+    }
 
     try {
       setLoading(true);
@@ -473,7 +491,7 @@ const PublishBlog = () => {
                         </Typography>
                         {/* Banner Image Preview */}
                         {(blog.bannerImage && getImagePreview(blog.bannerImage)) ||
-                          (RowData?.Banner_Image && !blog.bannerImage) ? (
+                          (RowData?.Banner_Image && !blog.bannerImage && !bannerRemoved) ? (
                           <Box
                             sx={{
                               position: "relative",
@@ -506,9 +524,7 @@ const PublishBlog = () => {
                                 }}
                               />
                               <IconButton
-                                onClick={() => {
-                                  setBlog({ ...blog, bannerImage: null });
-                                }}
+                                onClick={handleBannerDelete}
                                 sx={{
                                   position: "absolute",
                                   top: "8px",
