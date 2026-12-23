@@ -58,3 +58,21 @@ export function generateMetaDescription(title, location, categories) {
   // Pad if too short (rare)
   return desc + " Limited seats available.";
 }
+
+/**
+ * True when saved SEO values were typed in by the admin rather than produced
+ * by the generators above. Used when a trip draft is resumed: the ref that
+ * tracks manual edits starts false on every page load, so without this check
+ * the auto-generate effect would overwrite the admin's saved SEO as soon as
+ * the restored title arrives.
+ */
+export function hasCustomSeo(data) {
+  if (!data) return false;
+  const { seoTitle = "", seoSlug = "", metaDescription = "", title = "", location, categories } = data;
+  if (!seoTitle && !seoSlug && !metaDescription) return false;
+  return (
+    seoTitle !== generateSeoTitle(title) ||
+    seoSlug !== generateSlug(title) ||
+    metaDescription !== generateMetaDescription(title, location, categories)
+  );
+}
