@@ -20,8 +20,10 @@ async function callJson(path, { method = "GET", body } = {}) {
   return json;
 }
 
-// Build FormData from a plain fields object (+ optional File under `logo`).
-function toFormData(fields, logoFile) {
+// Build FormData from a plain fields object (+ optional File under `logo`, and
+// any number of new product-photo Files under `photos`). Array fields such as
+// `highlights`, `existingPhotos` and `photoUrls` are JSON-stringified.
+function toFormData(fields, logoFile, photoFiles) {
   const fd = new FormData();
   Object.entries(fields || {}).forEach(([k, v]) => {
     if (v === undefined || v === null) return;
@@ -29,14 +31,15 @@ function toFormData(fields, logoFile) {
     else fd.append(k, typeof v === "boolean" ? String(v) : v);
   });
   if (logoFile instanceof File) fd.append("logo", logoFile);
+  (photoFiles || []).forEach((f) => { if (f instanceof File) fd.append("photos", f); });
   return fd;
 }
 
-async function callForm(path, method, fields, logoFile) {
+async function callForm(path, method, fields, logoFile, photoFiles) {
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: { ...auth() }, // no Content-Type: browser sets the multipart boundary
-    body: toFormData(fields, logoFile),
+    body: toFormData(fields, logoFile, photoFiles),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json?.message || `HTTP ${res.status}`);
@@ -46,8 +49,8 @@ async function callForm(path, method, fields, logoFile) {
 export const travelEssentialsApi = {
   list: () => callJson("/"),
   get: (id) => callJson(`/${id}`),
-  create: (fields, logoFile) => callForm("/", "POST", fields, logoFile),
-  update: (id, fields, logoFile) => callForm(`/${id}`, "PATCH", fields, logoFile),
+  create: (fields, logoFile, photoFiles) => callForm("/", "POST", fields, logoFile, photoFiles),
+  update: (id, fields, logoFile, photoFiles) => callForm(`/${id}`, "PATCH", fields, logoFile, photoFiles),
   remove: (id) => callJson(`/${id}`, { method: "DELETE" }),
   reorder: (items) => callJson("/reorder", { method: "POST", body: { items } }),
 };

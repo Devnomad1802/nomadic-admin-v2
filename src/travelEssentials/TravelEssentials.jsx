@@ -11,6 +11,8 @@ import CloseIcon from "@mui/icons-material/Close";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import KeyboardArrowLeftIcon from "@mui/icons-material/KeyboardArrowLeft";
+import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
 import { travelEssentialsApi, TE_CATEGORIES, categoryLabel } from "./travelEssentialsApi.js";
 
 const RUST = "#CD482A", INK = "#1F2937", GRAY = "#6B7280", LINE = "#E8E8E8";
@@ -108,6 +110,14 @@ export default function TravelEssentials() {
                 <TableRow key={r._id} hover>
                   <TableCell>
                     <Stack direction="row" spacing={1.5} alignItems="center">
+                      {r.photos?.[0]?.url && (
+                        <Box
+                          component="img"
+                          src={r.photos[0].url}
+                          alt=""
+                          sx={{ width: 44, height: 34, borderRadius: 1, objectFit: "cover", border: `1px solid ${LINE}` }}
+                        />
+                      )}
                       <Avatar src={r.logoUrl || undefined} variant="rounded" sx={{ width: 34, height: 34, bgcolor: r.brandColor || RUST, fontSize: 14 }}>
                         {(r.name || "?")[0]}
                       </Avatar>
@@ -166,6 +176,16 @@ function PartnerForm({ initial, onClose, onSaved, onError }) {
   const [preview, setPreview] = useState(initial.logoUrl || "");
   const [busy, setBusy] = useState(false);
 
+  // Unified ordered photo list: existing/pasted URLs ({kind:"url"}) and newly
+  // picked files ({kind:"file"}). First item = main photo. Max 6.
+  const MAX_PHOTOS = 6;
+  const [photoItems, setPhotoItems] = useState(() =>
+    (Array.isArray(initial.photos) ? initial.photos : [])
+      .filter((p) => p && p.url)
+      .map((p) => ({ kind: "url", url: p.url, key: p.key || "" }))
+  );
+  const [photoUrlInput, setPhotoUrlInput] = useState("");
+
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
   const onPickLogo = (e) => {
     const file = e.target.files?.[0];
@@ -174,6 +194,33 @@ function PartnerForm({ initial, onClose, onSaved, onError }) {
     setPreview(URL.createObjectURL(file));
   };
 
+  const onPickPhotos = (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    setPhotoItems((prev) => {
+      const room = MAX_PHOTOS - prev.length;
+      const add = files.slice(0, Math.max(0, room)).map((file) => ({
+        kind: "file", file, preview: URL.createObjectURL(file),
+      }));
+      return [...prev, ...add];
+    });
+    e.target.value = ""; // allow re-picking the same file
+  };
+  const addPhotoUrl = () => {
+    const url = photoUrlInput.trim();
+    if (!url) return;
+    setPhotoItems((prev) => (prev.length >= MAX_PHOTOS ? prev : [...prev, { kind: "url", url, key: "" }]));
+    setPhotoUrlInput("");
+  };
+  const removePhoto = (i) => setPhotoItems((prev) => prev.filter((_, idx) => idx !== i));
+  const movePhoto = (i, dir) => setPhotoItems((prev) => {
+    const j = i + dir;
+    if (j < 0 || j >= prev.length) return prev;
+    const next = [...prev];
+    [next[i], next[j]] = [next[j], next[i]];
+    return next;
+  });
+
   const save = async () => {
     if (!f.name.trim()) return onError("Name is required");
     if (!f.affiliateUrl.trim()) return onError("Affiliate URL is required");
@@ -181,6 +228,9 @@ function PartnerForm({ initial, onClose, onSaved, onError }) {
     // highlights: one per line (split on new lines only — commas are allowed
     // inside a single highlight, e.g. "Free cancellation, no fees").
     const highlights = String(f.highlights || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    // Photos: existing/pasted URLs (ordered) ride as data; new files upload.
+    const keptPhotos = photoItems.filter((p) => p.kind === "url").map((p) => ({ url: p.url, key: p.key || "" }));
+    const photoFiles = photoItems.filter((p) => p.kind === "file").map((p) => p.file);
     const payload = {
       name: f.name, category: f.category, tagline: f.tagline, description: f.description,
       affiliateUrl: f.affiliateUrl, ctaLabel: f.ctaLabel, brandColor: f.brandColor,
@@ -189,10 +239,13 @@ function PartnerForm({ initial, onClose, onSaved, onError }) {
       highlights,
       // Only send logoUrl when there's no new file upload (file overrides it server-side).
       ...(logoFile ? {} : { logoUrl: f.logoUrl }),
+      // Create reads pasted URLs from `photoUrls`; update reconciles keep/remove/
+      // reorder from `existingPhotos`. New files go up via photoFiles either way.
+      ...(isNew ? { photoUrls: keptPhotos.map((p) => p.url) } : { existingPhotos: keptPhotos }),
     };
     try {
-      if (isNew) await travelEssentialsApi.create(payload, logoFile);
-      else await travelEssentialsApi.update(initial._id, payload, logoFile);
+      if (isNew) await travelEssentialsApi.create(payload, logoFile, photoFiles);
+      else await travelEssentialsApi.update(initial._id, payload, logoFile, photoFiles);
       onSaved(isNew ? "Partner created" : "Partner updated");
     } catch (e) {
       onError(e.message);
@@ -255,6 +308,58 @@ function PartnerForm({ initial, onClose, onSaved, onError }) {
           </Button>
         </Stack>
         <TextField {...field} label="…or paste a logo URL" placeholder="https://…" value={f.logoUrl} onChange={(e) => { setF((p) => ({ ...p, logoUrl: e.target.value })); if (!logoFile) setPreview(e.target.value); }} />
+
+        <Divider />
+        <Stack direction="row" alignItems="baseline" spacing={1}>
+          <Typography sx={{ fontSize: 13, fontWeight: 700, color: INK }}>Product photos</Typography>
+          <Typography sx={{ fontSize: 12, color: GRAY }}>{photoItems.length}/{MAX_PHOTOS} · first = main photo</Typography>
+        </Stack>
+
+        {photoItems.length > 0 && (
+          <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1 }}>
+            {photoItems.map((p, i) => (
+              <Box
+                key={p.key || p.url || i}
+                sx={{ position: "relative", borderRadius: 1, overflow: "hidden", border: `1px solid ${LINE}`, aspectRatio: "4 / 3", bgcolor: "#FAFAFA" }}
+              >
+                <Box component="img" src={p.kind === "file" ? p.preview : p.url} alt="" sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                {i === 0 && (
+                  <Chip size="small" label="Main" sx={{ position: "absolute", top: 4, left: 4, height: 20, fontSize: 10, bgcolor: RUST, color: "#fff" }} />
+                )}
+                <IconButton
+                  size="small" onClick={() => removePhoto(i)} aria-label="Remove photo"
+                  sx={{ position: "absolute", top: 2, right: 2, bgcolor: "rgba(0,0,0,0.55)", color: "#fff", "&:hover": { bgcolor: "rgba(0,0,0,0.75)" }, p: 0.3 }}
+                >
+                  <CloseIcon sx={{ fontSize: 14 }} />
+                </IconButton>
+                <Stack direction="row" sx={{ position: "absolute", bottom: 0, left: 0, right: 0, bgcolor: "rgba(0,0,0,0.5)" }}>
+                  <IconButton size="small" disabled={i === 0} onClick={() => movePhoto(i, -1)} aria-label="Move left" sx={{ color: "#fff", flex: 1, borderRadius: 0, p: 0.2, "&.Mui-disabled": { color: "rgba(255,255,255,0.3)" } }}>
+                    <KeyboardArrowLeftIcon sx={{ fontSize: 18 }} />
+                  </IconButton>
+                  <IconButton size="small" disabled={i === photoItems.length - 1} onClick={() => movePhoto(i, 1)} aria-label="Move right" sx={{ color: "#fff", flex: 1, borderRadius: 0, p: 0.2, "&.Mui-disabled": { color: "rgba(255,255,255,0.3)" } }}>
+                    <KeyboardArrowRightIcon sx={{ fontSize: 18 }} />
+                  </IconButton>
+                </Stack>
+              </Box>
+            ))}
+          </Box>
+        )}
+
+        <Button
+          variant="outlined" component="label" disabled={photoItems.length >= MAX_PHOTOS}
+          sx={{ textTransform: "none", color: RUST, borderColor: RUST, "&:hover": { borderColor: "#b23c20", bgcolor: "rgba(205,72,42,0.06)" } }}
+        >
+          Upload photos
+          <input type="file" accept="image/*" hidden multiple onChange={onPickPhotos} />
+        </Button>
+        <Stack direction="row" spacing={1} alignItems="flex-start">
+          <TextField {...field} label="…or paste a photo URL" placeholder="https://…" value={photoUrlInput}
+            onChange={(e) => setPhotoUrlInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addPhotoUrl(); } }}
+            disabled={photoItems.length >= MAX_PHOTOS}
+          />
+          <Button onClick={addPhotoUrl} disabled={!photoUrlInput.trim() || photoItems.length >= MAX_PHOTOS} sx={{ textTransform: "none", color: RUST, mt: 0.5 }}>Add</Button>
+        </Stack>
       </Stack>
 
       <Divider sx={{ my: 2 }} />
