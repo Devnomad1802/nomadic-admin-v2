@@ -22,6 +22,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import {
   generateMetaDescription,
   generateSeoTitle,
+  hasCustomSeo,
   generateSlug,
 } from "../../utils/seoUtils";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -861,7 +862,12 @@ const AddTrip = () => {
         // safeCreateObjectURL renders the real preview; failed uploads come
         // back as null rather than a broken object.
         const restored = applyMedia(d.data || {}, d.media || [], (m) => m.previewUrl);
-        if (restored.formData) setFormData((prev) => ({ ...prev, ...restored.formData }));
+        if (restored.formData) {
+          // Keep the admin's saved SEO: mark it as manually edited before the
+          // restored title lands, so the auto-generate effect leaves it alone.
+          if (hasCustomSeo(restored.formData)) seoManuallyEdited.current = true;
+          setFormData((prev) => ({ ...prev, ...restored.formData }));
+        }
         if (Array.isArray(restored.addSection)) setAddSection(restored.addSection);
         if (Array.isArray(restored.addDay)) setAddDay(restored.addDay);
         setSavedMedia(d.media || []);
