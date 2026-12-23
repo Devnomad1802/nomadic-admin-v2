@@ -24,15 +24,17 @@ const EMPTY = {
 
 export default function TravelEssentials() {
   const [rows, setRows] = useState(null);
+  const [loadError, setLoadError] = useState(""); // set when the list fails (≠ empty list)
   const [editing, setEditing] = useState(null); // partner object, {} for new, or null
   const [snack, setSnack] = useState({ msg: "", sev: "info" });
   const toast = (msg, sev = "info") => setSnack({ msg, sev });
 
   const load = () => {
     setRows(null);
+    setLoadError("");
     travelEssentialsApi.list()
       .then((r) => setRows(r.data || []))
-      .catch((e) => { toast(e.message, "error"); setRows([]); });
+      .catch((e) => { setLoadError(e.message || "Could not load partners"); setRows([]); });
   };
   useEffect(load, []);
 
@@ -79,6 +81,12 @@ export default function TravelEssentials() {
 
       {rows === null ? (
         <Box sx={{ textAlign: "center", py: 5 }}><CircularProgress sx={{ color: RUST }} /></Box>
+      ) : loadError ? (
+        <Box sx={{ ...card, textAlign: "center", py: 5 }}>
+          <Typography sx={{ fontSize: 15, fontWeight: 700, color: INK, mb: 0.5 }}>Couldn’t load partners</Typography>
+          <Typography sx={{ fontSize: 13, color: GRAY, mb: 2 }}>{loadError}</Typography>
+          <Button variant="contained" onClick={load} sx={{ textTransform: "none", bgcolor: RUST, "&:hover": { bgcolor: "#b23c20" } }}>Retry</Button>
+        </Box>
       ) : rows.length === 0 ? (
         <Box sx={{ ...card, textAlign: "center", py: 5, color: GRAY }}>No partners yet. Click “Add Partner”.</Box>
       ) : (
@@ -170,8 +178,9 @@ function PartnerForm({ initial, onClose, onSaved, onError }) {
     if (!f.name.trim()) return onError("Name is required");
     if (!f.affiliateUrl.trim()) return onError("Affiliate URL is required");
     setBusy(true);
-    // highlights: textarea (newline/comma) → array; server also parses, but send clean.
-    const highlights = String(f.highlights || "").split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+    // highlights: one per line (split on new lines only — commas are allowed
+    // inside a single highlight, e.g. "Free cancellation, no fees").
+    const highlights = String(f.highlights || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
     const payload = {
       name: f.name, category: f.category, tagline: f.tagline, description: f.description,
       affiliateUrl: f.affiliateUrl, ctaLabel: f.ctaLabel, brandColor: f.brandColor,
@@ -215,23 +224,23 @@ function PartnerForm({ initial, onClose, onSaved, onError }) {
         <TextField {...field} label="CTA label" placeholder="e.g. Book stays on Agoda" value={f.ctaLabel} onChange={set("ctaLabel")} />
         <TextField {...field} label="Highlights (one per line)" value={f.highlights} onChange={set("highlights")} multiline minRows={3} helperText="Up to 4 shown on the card" />
 
-        <Grid container spacing={2}>
-          <Grid item xs={6}><TextField {...field} label="Badge" placeholder="Editor's pick" value={f.badge} onChange={set("badge")} /></Grid>
-          <Grid item xs={6}><TextField {...field} label="Discount note" placeholder="Save 10%" value={f.discountNote} onChange={set("discountNote")} /></Grid>
-          <Grid item xs={6}><TextField {...field} label="Coverage" placeholder="Worldwide" value={f.coverage} onChange={set("coverage")} /></Grid>
-          <Grid item xs={6}><TextField {...field} label="Order" type="number" value={f.order} onChange={set("order")} helperText="Lower = first" /></Grid>
-          <Grid item xs={6}><TextField {...field} label="Brand color" placeholder="#CF4A2C" value={f.brandColor} onChange={set("brandColor")} /></Grid>
-          <Grid item xs={6}>
-            <TextField {...field} select label="Status" value={f.status} onChange={set("status")}>
-              <MenuItem value="published">Published</MenuItem>
-              <MenuItem value="draft">Draft</MenuItem>
-            </TextField>
-          </Grid>
-        </Grid>
+        {/* CSS grid (not MUI Grid) so the two columns align with the full-width
+            fields above and never overflow the padded drawer. */}
+        <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
+          <TextField {...field} label="Badge" placeholder="Editor's pick" value={f.badge} onChange={set("badge")} />
+          <TextField {...field} label="Discount note" placeholder="Save 10%" value={f.discountNote} onChange={set("discountNote")} />
+          <TextField {...field} label="Coverage" placeholder="Worldwide" value={f.coverage} onChange={set("coverage")} />
+          <TextField {...field} label="Order" type="number" value={f.order} onChange={set("order")} helperText="Lower = first" />
+          <TextField {...field} label="Brand color" placeholder="#CF4A2C" value={f.brandColor} onChange={set("brandColor")} />
+          <TextField {...field} select label="Status" value={f.status} onChange={set("status")}>
+            <MenuItem value="published">Published</MenuItem>
+            <MenuItem value="draft">Draft</MenuItem>
+          </TextField>
+        </Box>
 
         <FormControlLabel
           control={<Switch checked={!!f.featured} onChange={(e) => setF((p) => ({ ...p, featured: e.target.checked }))} sx={{ "& .Mui-checked": { color: RUST } }} />}
-          label="Featured (large hero card)"
+          label={<Typography sx={{ fontSize: 14, color: INK }}>Featured (large hero card)</Typography>}
         />
 
         <Divider />
@@ -240,7 +249,7 @@ function PartnerForm({ initial, onClose, onSaved, onError }) {
           <Avatar src={preview || undefined} variant="rounded" sx={{ width: 56, height: 56, bgcolor: f.brandColor || RUST }}>
             {(f.name || "?")[0]}
           </Avatar>
-          <Button variant="outlined" component="label" sx={{ textTransform: "none" }}>
+          <Button variant="outlined" component="label" sx={{ textTransform: "none", color: RUST, borderColor: RUST, "&:hover": { borderColor: "#b23c20", bgcolor: "rgba(205,72,42,0.06)" } }}>
             Upload logo
             <input type="file" accept="image/*" hidden onChange={onPickLogo} />
           </Button>
