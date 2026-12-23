@@ -95,6 +95,10 @@ const array2 = [
     link1: "/blogs",
   },
   {
+    name: "Travel Essentials",
+    link1: "/travel-essentials",
+  },
+  {
     name: "Reviews",
     link1: "/reviews",
   },
