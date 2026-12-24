@@ -25,6 +25,7 @@ import {
   useAdminApproveJoinRequestMutation,
   useAdminDeclineJoinRequestMutation,
   useAdminRevokeJoinRequestMutation,
+  useAdminScheduleCallJoinRequestMutation,
 } from "../../Redux/services/joinRequestsApi";
 
 /* Admin oversight — Host-Approval Join Requests.
@@ -113,7 +114,8 @@ export default function JoinRequests() {
   const [approve, { isLoading: approving }] = useAdminApproveJoinRequestMutation();
   const [decline, { isLoading: declining }] = useAdminDeclineJoinRequestMutation();
   const [revoke, { isLoading: revoking }] = useAdminRevokeJoinRequestMutation();
-  const acting = approving || declining || revoking;
+  const [scheduleCall, { isLoading: scheduling }] = useAdminScheduleCallJoinRequestMutation();
+  const acting = approving || declining || revoking || scheduling;
 
   const rows = data?.data || [];
   const total = data?.total || 0;
@@ -140,6 +142,17 @@ export default function JoinRequests() {
     }
   };
 
+  const onScheduleCall = async (id) => {
+    const note = window.prompt("Call date/time or note (optional, audited):", "");
+    if (note === null) return;
+    try {
+      await scheduleCall({ id, note }).unwrap();
+      if (selected?._id === id) setSelected(null);
+    } catch (e) {
+      alert(e?.data?.message || "Could not mark the call as scheduled.");
+    }
+  };
+
   const onRevoke = async (id) => {
     const note = window.prompt("Reason for revoking (audited):", "");
     if (note === null) return; // cancelled
@@ -157,7 +170,7 @@ export default function JoinRequests() {
         Join Requests
       </Typography>
       <Typography sx={{ fontSize: 13.5, color: "#6B7280", mb: 2 }}>
-        Oversight of host-approval booking requests across all hosts. Revoke is audited.
+        Approve, decline or revoke Request to Join requests for every trip. Approving lets that traveller book for 48 hours. Every action is audited.
       </Typography>
 
       {/* Status filter pills */}
@@ -236,9 +249,8 @@ export default function JoinRequests() {
                 const tEmail = r.traveller?.email || "";
                 const tPhone = r.traveller?.phone || "";
                 const tripLabel = r.tripTitle || r.tripSlug || r.tripId;
-                const canDecide =
-                  r.hostHasDashboardAccess === false &&
-                  ["pending", "call_scheduled"].includes(r.status);
+                const canDecide = ["pending", "call_scheduled"].includes(r.status);
+                const canScheduleCall = r.status === "pending";
                 const canRevoke = ["pending", "call_scheduled", "approved"].includes(r.status);
 
                 return (
@@ -325,6 +337,17 @@ export default function JoinRequests() {
                         >
                           Answers
                         </Button>
+                        {canScheduleCall && (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            disabled={acting}
+                            onClick={() => onScheduleCall(r._id)}
+                            sx={{ textTransform: "none", fontSize: 12, borderColor: "#D1D5DB", color: "#111827" }}
+                          >
+                            Call scheduled
+                          </Button>
+                        )}
                         {canDecide && (
                           <>
                             <Button
@@ -503,8 +526,17 @@ export default function JoinRequests() {
               )}
             </DialogContent>
             <DialogActions sx={{ px: 3, py: 1.5, gap: 1, flexWrap: "wrap" }}>
-              {selected.hostHasDashboardAccess === false &&
-                ["pending", "call_scheduled"].includes(selected.status) && (
+              {selected.status === "pending" && (
+                <Button
+                  variant="outlined"
+                  disabled={acting}
+                  onClick={() => onScheduleCall(selected._id)}
+                  sx={{ textTransform: "none", borderColor: "#D1D5DB", color: "#111827" }}
+                >
+                  Call scheduled
+                </Button>
+              )}
+              {["pending", "call_scheduled"].includes(selected.status) && (
                   <>
                     <Button
                       color="success"
