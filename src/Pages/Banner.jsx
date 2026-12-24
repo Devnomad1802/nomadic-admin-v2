@@ -31,6 +31,10 @@ const Banner = () => {
   // State to track existing home URLs from API (not File objects)
   const [existingHomeUrls, setExistingHomeUrls] = useState([]);
 
+  // Optional click-through link for each home image, same order as the
+  // home image previews ("" = no link).
+  const [homeLinks, setHomeLinks] = useState([]);
+
   // Toggle state for video enable/disable
   const [toggle, setToggle] = useState(false);
 
@@ -46,6 +50,7 @@ const Banner = () => {
       if (item.home && Array.isArray(item.home) && item.home.length > 0) {
         apiPreviews.home = item.home;
         setExistingHomeUrls(item.home); // Track existing URLs
+        setHomeLinks(item.home.map((_, i) => (Array.isArray(item.homeLinks) && item.homeLinks[i]) || ""));
       }
 
       // Handle single image fields
@@ -212,6 +217,8 @@ const Banner = () => {
     const currentPreviews = imagePreviews.home || [];
     const urlToDelete = currentPreviews[index];
     
+    setHomeLinks((prev) => prev.filter((_, idx) => idx !== index));
+
     // Remove from image previews
     setImagePreviews((prev) => {
       const newPreviews = currentPreviews.filter((_, idx) => idx !== index);
@@ -250,6 +257,7 @@ const Banner = () => {
       // Handle multiple files for home - ADD to existing images
       if (files.length > 0) {
         const newPreviewUrls = files.map((file) => URL.createObjectURL(file));
+        setHomeLinks((prev) => [...prev, ...files.map(() => "")]);
         
         setImagePreviews((prev) => {
           const existingPreviews = prev.home || [];
@@ -376,6 +384,7 @@ const Banner = () => {
       if (banner?.homeVideo) formDataToSend.append("homeVideo", banner.homeVideo);
       
       formDataToSend.append("toggle", toggle);
+      formDataToSend.append("homeLinks", JSON.stringify((imagePreviews.home || []).map((_, i) => (homeLinks[i] || "").trim())));
 
       const response = await addCoverImage(formDataToSend).unwrap();
       setLoading(false);
@@ -542,6 +551,44 @@ const Banner = () => {
                                     }}
                                   />
                                 )}
+                              </Box>
+                            )}
+
+                            {/* Optional link per home image */}
+                            {name === "home" && Array.isArray(imagePreviews.home) && imagePreviews.home.length > 0 && (
+                              <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1 }}>
+                                <Typography sx={{ fontSize: "13px", color: "#3C3228", fontWeight: 600 }}>
+                                  Banner links (optional)
+                                </Typography>
+                                <Typography sx={{ fontSize: "12px", color: "#726A5E" }}>
+                                  Where each banner goes when someone clicks it, e.g. /trips/thailand/thailand-island-hopping-backpacker-group-trip. Leave empty for no link.
+                                </Typography>
+                                {imagePreviews.home.map((previewUrl, idx) => {
+                                  const v = (homeLinks[idx] || "").trim();
+                                  const bad = v && !(v.startsWith("/") && !v.startsWith("//")) && !/^https:\/\//i.test(v);
+                                  return (
+                                    <Box key={`home-link-${idx}`} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                                      <Box component="img" src={previewUrl} alt={`Banner ${idx + 1}`} sx={{ width: 56, height: 36, flex: "none", borderRadius: 1, objectFit: "cover", border: "1px solid #E6DDCF" }} />
+                                      <TextField
+                                        size="small"
+                                        fullWidth
+                                        sx={inputStyle}
+                                        placeholder={`Link for banner ${idx + 1} (optional)`}
+                                        value={homeLinks[idx] || ""}
+                                        error={!!bad}
+                                        helperText={bad ? "Use a page path starting with / or a full https:// link" : ""}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setHomeLinks((prev) => {
+                                            const next = [...prev];
+                                            next[idx] = val;
+                                            return next;
+                                          });
+                                        }}
+                                      />
+                                    </Box>
+                                  );
+                                })}
                               </Box>
                             )}
                           </Box>
