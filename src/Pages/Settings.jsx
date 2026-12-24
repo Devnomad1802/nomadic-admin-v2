@@ -5,6 +5,7 @@ import PropTypes from "prop-types";
 import ProfileSetting from "../Components/Setting/Tabs/ProfileSetting";
 import ChangePassword from "../Components/Setting/Tabs/ChangePassword";
 import PaymentMaintenance from "../Components/Setting/Tabs/PaymentMaintenance";
+import FestiveTheme from "../Components/Setting/Tabs/FestiveTheme";
 import Logout from "../Components/Setting/Tabs/Logout";
 
 const AntTab = styled((props) => <Tab disableRipple {...props} />)(
@@ -110,7 +111,8 @@ const Settings = () => {
                     <AntTab label="Profile Settings" {...a11yProps(0)} />
                     <AntTab label="Change Password" {...a11yProps(1)} />
                     <AntTab label="Payments" {...a11yProps(2)} />
-                    <AntTab label="Logout" {...a11yProps(3)} />
+                    <AntTab label="Festive Theme" {...a11yProps(3)} />
+                    <AntTab label="Logout" {...a11yProps(4)} />
                 </Tabs>
             </Box>
             <Box
@@ -138,8 +140,13 @@ const Settings = () => {
                         <PaymentMaintenance />
                     </TabPanel>
 
-                    {/* Logout Tab */}
+                    {/* Festive Theme Tab */}
                     <TabPanel value={value} index={3}>
+                        <FestiveTheme />
+                    </TabPanel>
+
+                    {/* Logout Tab */}
+                    <TabPanel value={value} index={4}>
                         <Logout />
                     </TabPanel>
                 </Container>

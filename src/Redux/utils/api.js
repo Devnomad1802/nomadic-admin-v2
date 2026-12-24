@@ -22,6 +22,7 @@ export const api = createApi({
     "hostApplications",
     "formDrafts",
     "paymentSettings",
+    "festiveSettings",
     "joinRequests",
   ],
   baseQuery: async (args, apiCtx, extraOptions) => {
