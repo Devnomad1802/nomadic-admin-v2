@@ -177,11 +177,11 @@ export default function TripsTabs() {
         }}
       >
         <TabPanel value={value} index={0}>
-          <ButanTrip trip={tripData?._id} />
+          <ButanTrip trip={freshTrip?._id} />
         </TabPanel>
 
         <TabPanel value={value} index={1}>
-          <UpdateTrip tripData={tripData} />
+          <UpdateTrip tripData={freshTrip} />
         </TabPanel>
       </Box>
     </Box>
