@@ -1,7 +1,7 @@
 import { api } from "../utils";
 
-/* Admin oversight of host-approval Join Requests. Read-only list + audited
- * override revoke. Fully additive — no existing endpoint touched. */
+/* Admin Join Requests: list, mark call scheduled, approve, decline and revoke
+ * (all audited) for every trip, whichever host runs it. */
 const JoinRequestsApi = api.injectEndpoints({
   overrideExisting: false,
   endpoints: (builder) => ({
@@ -32,6 +32,14 @@ const JoinRequestsApi = api.injectEndpoints({
       }),
       invalidatesTags: ["joinRequests"],
     }),
+    adminScheduleCallJoinRequest: builder.mutation({
+      query: ({ id, note }) => ({
+        url: `/admin/join-requests/${id}/call-scheduled`,
+        method: "POST",
+        body: { note },
+      }),
+      invalidatesTags: ["joinRequests"],
+    }),
     adminRevokeJoinRequest: builder.mutation({
       query: ({ id, note }) => ({
         url: `/admin/join-requests/${id}/revoke`,
@@ -48,5 +56,6 @@ export const {
   useAdminApproveJoinRequestMutation,
   useAdminDeclineJoinRequestMutation,
   useAdminRevokeJoinRequestMutation,
+  useAdminScheduleCallJoinRequestMutation,
 } = JoinRequestsApi;
 export default JoinRequestsApi;
