@@ -1,31 +1,113 @@
 import { useState } from "react";
 import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
+import {
   useGetAdminJoinRequestsQuery,
   useAdminRevokeJoinRequestMutation,
 } from "../../Redux/services/joinRequestsApi";
 
 /* Admin oversight — Host-Approval Join Requests.
- * Read-only list with status filter + audited override revoke. Shows real data
- * only (no demo counts). Traveller contact info is never exposed by the API. */
+ * Shows trip title, traveller name + contact details, host name, status, and
+ * full traveller-intro answers (in a detail dialog). Revoke is audited. */
 
+const BRAND = "#CD482A";
 const STATUSES = ["all", "pending", "call_scheduled", "approved", "declined", "expired", "revoked", "withdrawn", "booked"];
 
-const badge = (s) => {
-  const map = {
-    pending: "#b7791f", call_scheduled: "#2b6cb0", approved: "#2f855a", declined: "#c53030",
-    expired: "#718096", revoked: "#9b2c2c", withdrawn: "#718096", booked: "#2c5282",
-  };
-  return {
-    background: (map[s] || "#718096") + "22",
-    color: map[s] || "#718096",
-    padding: "2px 10px", borderRadius: 999, fontSize: 12, fontWeight: 600, textTransform: "capitalize",
-  };
+const STATUS_STYLE = {
+  pending: { bg: "#FEF3C7", color: "#92400E" },
+  call_scheduled: { bg: "#DBEAFE", color: "#1E40AF" },
+  approved: { bg: "#DCFCE7", color: "#166534" },
+  declined: { bg: "#FEE2E2", color: "#991B1B" },
+  expired: { bg: "#F3F4F6", color: "#374151" },
+  revoked: { bg: "#FEE2E2", color: "#7F1D1D" },
+  withdrawn: { bg: "#F3F4F6", color: "#374151" },
+  booked: { bg: "#E0E7FF", color: "#3730A3" },
 };
+
+const GROUP_TYPE_LABEL = {
+  solo: "Just me (solo)",
+  friend: "With a friend or partner",
+  group: "With a group",
+};
+
+const GROUP_EXP_LABEL = {
+  first_time: "First time travelling with a group",
+  few_times: "Has done it a few times",
+  love: "Loves group travel",
+};
+
+const READINESS_LABEL = {
+  ready: "Ready to book",
+  few_days: "Within the next few days",
+  exploring: "Still exploring options",
+};
+
+const TRAVEL_STYLE_LABEL = {
+  adventurous: "Adventurous and spontaneous",
+  relaxed: "Relaxed and easygoing",
+  curious: "Curious and culturally driven",
+  mix: "A little bit of everything",
+};
+
+const fmtLabel = (s) => String(s || "").replace(/_/g, " ");
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("en-IN") : "—");
+const fmtDateTime = (d) => (d ? new Date(d).toLocaleString("en-IN") : "—");
+
+function StatusChip({ status }) {
+  const st = STATUS_STYLE[status] || { bg: "#F3F4F6", color: "#374151" };
+  return (
+    <Chip
+      size="small"
+      label={fmtLabel(status)}
+      sx={{
+        backgroundColor: st.bg,
+        color: st.color,
+        fontWeight: 600,
+        fontSize: 12,
+        textTransform: "capitalize",
+      }}
+    />
+  );
+}
+
+function DetailRow({ label, value }) {
+  if (!value) return null;
+  return (
+    <Box sx={{ py: 0.75 }}>
+      <Typography sx={{ fontSize: 12, fontWeight: 600, color: "#6B7280", textTransform: "uppercase", letterSpacing: "0.03em" }}>
+        {label}
+      </Typography>
+      <Typography sx={{ fontSize: 14, color: "#111827", mt: 0.25, whiteSpace: "pre-wrap" }}>
+        {value}
+      </Typography>
+    </Box>
+  );
+}
 
 export default function JoinRequests() {
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
-  const { data, isLoading, isError } = useGetAdminJoinRequestsQuery({ status, page, limit: 25 });
+  const [selected, setSelected] = useState(null);
+  const { data, isLoading, isError, refetch } = useGetAdminJoinRequestsQuery({ status, page, limit: 25 });
   const [revoke, { isLoading: revoking }] = useAdminRevokeJoinRequestMutation();
 
   const rows = data?.data || [];
@@ -36,88 +118,347 @@ export default function JoinRequests() {
     if (note === null) return; // cancelled
     try {
       await revoke({ id, note }).unwrap();
+      if (selected?._id === id) setSelected(null);
     } catch (e) {
       alert(e?.data?.message || "Could not revoke.");
     }
   };
 
   return (
-    <div style={{ padding: 24 }}>
-      <h2 style={{ margin: "0 0 4px" }}>Join Requests</h2>
-      <p style={{ color: "#718096", marginTop: 0 }}>
+    <Box sx={{ width: "100%", maxWidth: "xl", mx: "auto", p: { xs: 1.5, md: 3 } }}>
+      <Typography sx={{ fontSize: 22, fontWeight: 700, color: "#111827", mb: 0.5 }}>
+        Join Requests
+      </Typography>
+      <Typography sx={{ fontSize: 13.5, color: "#6B7280", mb: 2 }}>
         Oversight of host-approval booking requests across all hosts. Revoke is audited.
-      </p>
+      </Typography>
 
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "16px 0" }}>
-        {STATUSES.map((s) => (
-          <button
-            key={s}
-            onClick={() => { setStatus(s); setPage(1); }}
-            style={{
-              padding: "6px 14px", borderRadius: 8, border: "1px solid #e2e8f0", cursor: "pointer",
-              background: status === s ? "#1a202c" : "#fff", color: status === s ? "#fff" : "#1a202c",
-              fontSize: 13, textTransform: "capitalize",
-            }}
-          >
-            {s.replace("_", " ")}
-          </button>
-        ))}
-      </div>
+      {/* Status filter pills */}
+      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2.5 }}>
+        {STATUSES.map((s) => {
+          const active = status === s;
+          return (
+            <Button
+              key={s}
+              size="small"
+              variant={active ? "contained" : "outlined"}
+              onClick={() => { setStatus(s); setPage(1); }}
+              sx={{
+                textTransform: "capitalize",
+                borderRadius: "999px",
+                fontSize: 12.5,
+                fontWeight: 600,
+                px: 1.75,
+                borderColor: active ? BRAND : "#D1D5DB",
+                backgroundColor: active ? BRAND : "#FFFFFF",
+                color: active ? "#FFFFFF" : "#374151",
+                "&:hover": {
+                  borderColor: BRAND,
+                  backgroundColor: active ? "#B53B20" : "#FDF3EE",
+                },
+              }}
+            >
+              {fmtLabel(s)}
+            </Button>
+          );
+        })}
+      </Stack>
 
-      {isLoading && <p>Loading…</p>}
-      {isError && <p style={{ color: "#c53030" }}>Couldn't load join requests.</p>}
-      {!isLoading && !isError && rows.length === 0 && <p style={{ color: "#718096" }}>No {status === "all" ? "" : status} requests.</p>}
+      {isLoading && (
+        <Box sx={{ p: 4, textAlign: "center" }}>
+          <CircularProgress />
+        </Box>
+      )}
+
+      {isError && (
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+          action={<Button color="inherit" size="small" onClick={refetch}>Retry</Button>}
+        >
+          Couldn&apos;t load join requests.
+        </Alert>
+      )}
+
+      {!isLoading && !isError && rows.length === 0 && (
+        <Paper variant="outlined" sx={{ p: 4, textAlign: "center", borderRadius: 2 }}>
+          <Typography sx={{ color: "#6B7280", fontSize: 14 }}>
+            No {status === "all" ? "" : `${fmtLabel(status)} `}requests yet.
+          </Typography>
+        </Paper>
+      )}
 
       {rows.length > 0 && (
-        <div style={{ overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: 12 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead>
-              <tr style={{ background: "#f7fafc", textAlign: "left" }}>
-                <th style={{ padding: 12 }}>Trip</th>
-                <th style={{ padding: 12 }}>Batch</th>
-                <th style={{ padding: 12 }}>Party</th>
-                <th style={{ padding: 12 }}>Status</th>
-                <th style={{ padding: 12 }}>Expires</th>
-                <th style={{ padding: 12 }}>Created</th>
-                <th style={{ padding: 12 }}>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r._id} style={{ borderTop: "1px solid #edf2f7" }}>
-                  <td style={{ padding: 12, fontFamily: "monospace", fontSize: 12 }}>{r.tripId}</td>
-                  <td style={{ padding: 12 }}>#{(r.batchIndex ?? 0) + 1}</td>
-                  <td style={{ padding: 12 }}>{r.partySize}</td>
-                  <td style={{ padding: 12 }}><span style={badge(r.status)}>{r.status.replace("_", " ")}</span></td>
-                  <td style={{ padding: 12 }}>{r.expiresAt ? new Date(r.expiresAt).toLocaleString("en-IN") : "—"}</td>
-                  <td style={{ padding: 12 }}>{r.createdAt ? new Date(r.createdAt).toLocaleDateString("en-IN") : "—"}</td>
-                  <td style={{ padding: 12 }}>
-                    {["pending", "call_scheduled", "approved"].includes(r.status) ? (
-                      <button
-                        disabled={revoking}
-                        onClick={() => onRevoke(r._id)}
-                        style={{ padding: "4px 12px", borderRadius: 8, border: "1px solid #fc8181", background: "#fff5f5", color: "#c53030", cursor: "pointer", fontSize: 13 }}
-                      >
-                        Revoke
-                      </button>
-                    ) : (
-                      <span style={{ color: "#a0aec0" }}>—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2, borderColor: "#E5E7EB" }}>
+          <Table size="small" sx={{ minWidth: 860 }}>
+            <TableHead>
+              <TableRow sx={{ backgroundColor: "#F9FAFB" }}>
+                <TableCell sx={{ fontWeight: 700, color: "#374151", py: 1.5 }}>Trip</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: "#374151", py: 1.5 }}>Traveller</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: "#374151", py: 1.5 }}>Contact</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: "#374151", py: 1.5 }}>Host</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: "#374151", py: 1.5 }}>Batch / Party</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: "#374151", py: 1.5 }}>Status</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: "#374151", py: 1.5 }}>Created</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: "#374151", py: 1.5 }}>Actions</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {rows.map((r) => {
+                const tName = r.traveller?.name || "Traveller";
+                const tEmail = r.traveller?.email || "";
+                const tPhone = r.traveller?.phone || "";
+                const tripLabel = r.tripTitle || r.tripSlug || r.tripId;
+                const canRevoke = ["pending", "call_scheduled", "approved"].includes(r.status);
+
+                return (
+                  <TableRow key={r._id} hover>
+                    <TableCell sx={{ maxWidth: 220 }}>
+                      <Typography sx={{ fontSize: 13.5, fontWeight: 600, color: "#111827" }}>
+                        {tripLabel}
+                      </Typography>
+                      {r.tripTitle && (
+                        <Typography sx={{ fontSize: 11.5, color: "#6B7280" }}>
+                          {r.tripSlug || r.tripId}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Typography sx={{ fontSize: 13.5, fontWeight: 600, color: "#111827" }}>
+                        {tName}
+                      </Typography>
+                      {r.answers?.currentCity && (
+                        <Typography sx={{ fontSize: 12, color: "#6B7280" }}>
+                          {r.answers.currentCity}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Typography sx={{ fontSize: 12.5, color: "#111827" }}>
+                        {tEmail || "—"}
+                      </Typography>
+                      {tPhone && (
+                        <Typography sx={{ fontSize: 12, color: "#6B7280" }}>
+                          {tPhone}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Typography sx={{ fontSize: 13, color: "#111827" }}>
+                        {r.hostName || "—"}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Typography sx={{ fontSize: 13, color: "#111827" }}>
+                        Batch #{(r.batchIndex ?? 0) + 1} · {r.partySize || 1} {r.partySize === 1 ? "person" : "people"}
+                      </Typography>
+                      {r.bookingOption && (
+                        <Typography sx={{ fontSize: 11.5, color: "#6B7280" }}>
+                          {r.bookingOption}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <StatusChip status={r.status} />
+                      {r.expiresAt && (
+                        <Typography sx={{ fontSize: 11, color: "#6B7280", mt: 0.5 }}>
+                          Exp: {fmtDateTime(r.expiresAt)}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Typography sx={{ fontSize: 12.5, color: "#374151" }}>
+                        {fmtDate(r.createdAt)}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          onClick={() => setSelected(r)}
+                          sx={{
+                            textTransform: "none",
+                            fontSize: 12,
+                            borderColor: "#D1D5DB",
+                            color: "#111827",
+                            "&:hover": { borderColor: BRAND, color: BRAND, backgroundColor: "#FDF3EE" },
+                          }}
+                        >
+                          Answers
+                        </Button>
+                        {canRevoke && (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="error"
+                            disabled={revoking}
+                            onClick={() => onRevoke(r._id)}
+                            sx={{ textTransform: "none", fontSize: 12 }}
+                          >
+                            Revoke
+                          </Button>
+                        )}
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       {total > 25 && (
-        <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 16 }}>
-          <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} style={{ padding: "6px 12px" }}>Prev</button>
-          <span>Page {page} · {total} total</span>
-          <button disabled={page * 25 >= total} onClick={() => setPage((p) => p + 1)} style={{ padding: "6px 12px" }}>Next</button>
-        </div>
+        <Stack direction="row" spacing={2} alignItems="center" sx={{ mt: 2 }}>
+          <Button size="small" variant="outlined" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            Prev
+          </Button>
+          <Typography sx={{ fontSize: 13, color: "#374151" }}>
+            Page {page} · {total} total
+          </Typography>
+          <Button size="small" variant="outlined" disabled={page * 25 >= total} onClick={() => setPage((p) => p + 1)}>
+            Next
+          </Button>
+        </Stack>
       )}
-    </div>
+
+      {/* Traveller answers & request details dialog */}
+      <Dialog
+        open={!!selected}
+        onClose={() => setSelected(null)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 2.5 } }}
+      >
+        {selected && (
+          <>
+            <DialogTitle sx={{ pb: 1 }}>
+              <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={2}>
+                <Box>
+                  <Typography sx={{ fontSize: 11.5, fontWeight: 700, color: BRAND, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                    Join Request Details
+                  </Typography>
+                  <Typography sx={{ fontSize: 19, fontWeight: 700, color: "#111827", mt: 0.25 }}>
+                    {selected.tripTitle || selected.tripSlug || selected.tripId}
+                  </Typography>
+                </Box>
+                <StatusChip status={selected.status} />
+              </Stack>
+            </DialogTitle>
+            <DialogContent dividers sx={{ backgroundColor: "#FFFFFF" }}>
+              <Typography sx={{ fontSize: 13, fontWeight: 700, color: "#111827", mb: 1 }}>
+                Traveller
+              </Typography>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 2 }}>
+                <Box sx={{ flex: 1 }}>
+                  <DetailRow label="Name" value={selected.traveller?.name || "—"} />
+                  <DetailRow label="Email" value={selected.traveller?.email || "—"} />
+                  <DetailRow label="Phone" value={selected.traveller?.phone || "—"} />
+                  <DetailRow label="Current city" value={selected.answers?.currentCity} />
+                </Box>
+                <Box sx={{ flex: 1 }}>
+                  <DetailRow label="Host" value={selected.hostName || "—"} />
+                  <DetailRow label="Batch" value={`Batch #${(selected.batchIndex ?? 0) + 1}`} />
+                  <DetailRow label="Party size" value={`${selected.partySize || 1}`} />
+                  <DetailRow label="Submitted" value={fmtDateTime(selected.createdAt)} />
+                  {selected.expiresAt && <DetailRow label="Expires" value={fmtDateTime(selected.expiresAt)} />}
+                </Box>
+              </Stack>
+
+              <Divider sx={{ my: 2 }} />
+
+              <Typography sx={{ fontSize: 13, fontWeight: 700, color: "#111827", mb: 1 }}>
+                Traveller&apos;s Answers
+              </Typography>
+              <DetailRow
+                label="Who's joining"
+                value={GROUP_TYPE_LABEL[selected.answers?.groupType] || selected.answers?.groupType}
+              />
+              <DetailRow
+                label="Group travel experience"
+                value={GROUP_EXP_LABEL[selected.answers?.groupExperience] || selected.answers?.groupExperience}
+              />
+              {Array.isArray(selected.answers?.excites) && selected.answers.excites.length > 0 && (
+                <Box sx={{ py: 0.75 }}>
+                  <Typography sx={{ fontSize: 12, fontWeight: 600, color: "#6B7280", textTransform: "uppercase", letterSpacing: "0.03em", mb: 0.75 }}>
+                    What excites them
+                  </Typography>
+                  <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+                    {selected.answers.excites.map((tag) => (
+                      <Chip
+                        key={tag}
+                        size="small"
+                        label={tag}
+                        sx={{ backgroundColor: "#FDF3EE", color: BRAND, fontWeight: 500, fontSize: 12 }}
+                      />
+                    ))}
+                  </Stack>
+                </Box>
+              )}
+              <DetailRow
+                label="Travel style"
+                value={TRAVEL_STYLE_LABEL[selected.answers?.travelStyle] || selected.answers?.travelStyle}
+              />
+              <DetailRow
+                label="Booking readiness"
+                value={READINESS_LABEL[selected.answers?.bookingReadiness] || selected.answers?.bookingReadiness}
+              />
+              <DetailRow label="Motivation" value={selected.answers?.motivation} />
+              <DetailRow label="Previous experience" value={selected.answers?.experience} />
+              <DetailRow label="Availability" value={selected.answers?.availability} />
+              <DetailRow label="Extra notes" value={selected.answers?.extraNotes} />
+
+              {!selected.answers?.groupType &&
+                !selected.answers?.groupExperience &&
+                !(selected.answers?.excites || []).length &&
+                !selected.answers?.travelStyle &&
+                !selected.answers?.bookingReadiness &&
+                !selected.answers?.motivation &&
+                !selected.answers?.experience &&
+                !selected.answers?.availability &&
+                !selected.answers?.extraNotes && (
+                  <Typography sx={{ fontSize: 13, color: "#6B7280", py: 1 }}>
+                    No optional answers were submitted with this request.
+                  </Typography>
+                )}
+
+              {Array.isArray(selected.audit) && selected.audit.length > 0 && (
+                <>
+                  <Divider sx={{ my: 2 }} />
+                  <Typography sx={{ fontSize: 13, fontWeight: 700, color: "#111827", mb: 1 }}>
+                    Activity Log
+                  </Typography>
+                  <Stack spacing={0.75}>
+                    {selected.audit.map((a, idx) => (
+                      <Typography key={`${a.at || idx}-${idx}`} sx={{ fontSize: 12.5, color: "#374151" }}>
+                        <strong>{fmtLabel(a.action)}</strong> by {a.actorType} · {fmtDateTime(a.at)}
+                        {a.note ? ` — ${a.note}` : ""}
+                      </Typography>
+                    ))}
+                  </Stack>
+                </>
+              )}
+            </DialogContent>
+            <DialogActions sx={{ px: 3, py: 1.5 }}>
+              {["pending", "call_scheduled", "approved"].includes(selected.status) && (
+                <Button
+                  color="error"
+                  variant="outlined"
+                  disabled={revoking}
+                  onClick={() => onRevoke(selected._id)}
+                  sx={{ textTransform: "none", mr: "auto" }}
+                >
+                  Revoke Request
+                </Button>
+              )}
+              <Button onClick={() => setSelected(null)} sx={{ textTransform: "none", color: "#374151" }}>
+                Close
+              </Button>
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
+    </Box>
   );
 }
