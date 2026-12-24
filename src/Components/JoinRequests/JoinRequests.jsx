@@ -22,6 +22,8 @@ import {
 } from "@mui/material";
 import {
   useGetAdminJoinRequestsQuery,
+  useAdminApproveJoinRequestMutation,
+  useAdminDeclineJoinRequestMutation,
   useAdminRevokeJoinRequestMutation,
 } from "../../Redux/services/joinRequestsApi";
 
@@ -108,10 +110,35 @@ export default function JoinRequests() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
   const { data, isLoading, isError, refetch } = useGetAdminJoinRequestsQuery({ status, page, limit: 25 });
+  const [approve, { isLoading: approving }] = useAdminApproveJoinRequestMutation();
+  const [decline, { isLoading: declining }] = useAdminDeclineJoinRequestMutation();
   const [revoke, { isLoading: revoking }] = useAdminRevokeJoinRequestMutation();
+  const acting = approving || declining || revoking;
 
   const rows = data?.data || [];
   const total = data?.total || 0;
+
+  const onApprove = async (id) => {
+    const note = window.prompt("Optional note for approving (audited):", "");
+    if (note === null) return;
+    try {
+      await approve({ id, note }).unwrap();
+      if (selected?._id === id) setSelected(null);
+    } catch (e) {
+      alert(e?.data?.message || "Could not approve.");
+    }
+  };
+
+  const onDecline = async (id) => {
+    const note = window.prompt("Reason for declining (optional, audited):", "");
+    if (note === null) return;
+    try {
+      await decline({ id, note }).unwrap();
+      if (selected?._id === id) setSelected(null);
+    } catch (e) {
+      alert(e?.data?.message || "Could not decline.");
+    }
+  };
 
   const onRevoke = async (id) => {
     const note = window.prompt("Reason for revoking (audited):", "");
@@ -209,6 +236,9 @@ export default function JoinRequests() {
                 const tEmail = r.traveller?.email || "";
                 const tPhone = r.traveller?.phone || "";
                 const tripLabel = r.tripTitle || r.tripSlug || r.tripId;
+                const canDecide =
+                  r.hostHasDashboardAccess === false &&
+                  ["pending", "call_scheduled"].includes(r.status);
                 const canRevoke = ["pending", "call_scheduled", "approved"].includes(r.status);
 
                 return (
@@ -247,6 +277,14 @@ export default function JoinRequests() {
                       <Typography sx={{ fontSize: 13, color: "#111827" }}>
                         {r.hostName || "—"}
                       </Typography>
+                      {r.hostHasDashboardAccess === false && (
+                        <Chip
+                          size="small"
+                          label="Admin managed"
+                          variant="outlined"
+                          sx={{ mt: 0.4, fontSize: 10.5, height: 20, color: "#6B7280", borderColor: "#D1D5DB" }}
+                        />
+                      )}
                     </TableCell>
                     <TableCell>
                       <Typography sx={{ fontSize: 13, color: "#111827" }}>
@@ -272,7 +310,7 @@ export default function JoinRequests() {
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Stack direction="row" spacing={0.75} alignItems="center" useFlexGap flexWrap="wrap">
                         <Button
                           size="small"
                           variant="outlined"
@@ -287,12 +325,36 @@ export default function JoinRequests() {
                         >
                           Answers
                         </Button>
+                        {canDecide && (
+                          <>
+                            <Button
+                              size="small"
+                              variant="contained"
+                              color="success"
+                              disabled={acting}
+                              onClick={() => onApprove(r._id)}
+                              sx={{ textTransform: "none", fontSize: 12 }}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="warning"
+                              disabled={acting}
+                              onClick={() => onDecline(r._id)}
+                              sx={{ textTransform: "none", fontSize: 12 }}
+                            >
+                              Decline
+                            </Button>
+                          </>
+                        )}
                         {canRevoke && (
                           <Button
                             size="small"
                             variant="outlined"
                             color="error"
-                            disabled={revoking}
+                            disabled={acting}
                             onClick={() => onRevoke(r._id)}
                             sx={{ textTransform: "none", fontSize: 12 }}
                           >
@@ -440,12 +502,35 @@ export default function JoinRequests() {
                 </>
               )}
             </DialogContent>
-            <DialogActions sx={{ px: 3, py: 1.5 }}>
+            <DialogActions sx={{ px: 3, py: 1.5, gap: 1, flexWrap: "wrap" }}>
+              {selected.hostHasDashboardAccess === false &&
+                ["pending", "call_scheduled"].includes(selected.status) && (
+                  <>
+                    <Button
+                      color="success"
+                      variant="contained"
+                      disabled={acting}
+                      onClick={() => onApprove(selected._id)}
+                      sx={{ textTransform: "none" }}
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      color="warning"
+                      variant="outlined"
+                      disabled={acting}
+                      onClick={() => onDecline(selected._id)}
+                      sx={{ textTransform: "none" }}
+                    >
+                      Decline
+                    </Button>
+                  </>
+                )}
               {["pending", "call_scheduled", "approved"].includes(selected.status) && (
                 <Button
                   color="error"
                   variant="outlined"
-                  disabled={revoking}
+                  disabled={acting}
                   onClick={() => onRevoke(selected._id)}
                   sx={{ textTransform: "none", mr: "auto" }}
                 >

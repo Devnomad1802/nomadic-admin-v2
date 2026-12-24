@@ -16,6 +16,22 @@ const JoinRequestsApi = api.injectEndpoints({
       },
       providesTags: ["joinRequests"],
     }),
+    adminApproveJoinRequest: builder.mutation({
+      query: ({ id, note }) => ({
+        url: `/admin/join-requests/${id}/approve`,
+        method: "POST",
+        body: { note },
+      }),
+      invalidatesTags: ["joinRequests"],
+    }),
+    adminDeclineJoinRequest: builder.mutation({
+      query: ({ id, note }) => ({
+        url: `/admin/join-requests/${id}/decline`,
+        method: "POST",
+        body: { note },
+      }),
+      invalidatesTags: ["joinRequests"],
+    }),
     adminRevokeJoinRequest: builder.mutation({
       query: ({ id, note }) => ({
         url: `/admin/join-requests/${id}/revoke`,
@@ -27,5 +43,10 @@ const JoinRequestsApi = api.injectEndpoints({
   }),
 });
 
-export const { useGetAdminJoinRequestsQuery, useAdminRevokeJoinRequestMutation } = JoinRequestsApi;
+export const {
+  useGetAdminJoinRequestsQuery,
+  useAdminApproveJoinRequestMutation,
+  useAdminDeclineJoinRequestMutation,
+  useAdminRevokeJoinRequestMutation,
+} = JoinRequestsApi;
 export default JoinRequestsApi;
