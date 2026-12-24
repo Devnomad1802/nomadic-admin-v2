@@ -129,7 +129,11 @@ const PublishBlog = () => {
 
       if (RowData.items && Array.isArray(RowData.items)) {
         // New format: items array exists
-        items = RowData.items.map((item, index) => {
+        // Show sections in their saved order (same order the website uses)
+        const sortedItems = [...RowData.items].sort(
+          (a, b) => (a?.order ?? 0) - (b?.order ?? 0)
+        );
+        items = sortedItems.map((item, index) => {
           if (item.type === "content") {
             return {
               id: Date.now() + index * 1000,
@@ -154,6 +158,7 @@ const PublishBlog = () => {
               type: "image",
               image: null,
               imageUrl: imageUrl,
+              caption: item.caption || "",
             };
           }
           return null;
@@ -255,6 +260,17 @@ const PublishBlog = () => {
     );
   };
 
+  // Handle caption change for an image section
+  const handleCaptionChange = (id, value) => {
+    setContentItems((prev) =>
+      prev.map((item) =>
+        item.id === id && item.type === "image"
+          ? { ...item, caption: value }
+          : item
+      )
+    );
+  };
+
   // Add new content section
   const handleAddContent = () => {
     setContentItems((prev) => [
@@ -340,7 +356,9 @@ const PublishBlog = () => {
 
       // Build a unified array that maintains the exact order of all items
       const items = [];
-      let imageCounter = 0; // Counter for image files array
+      // Counts NEW files only, so imageIndex matches images[0], images[1], ...
+      // Kept photos are sent by their URL, so they stay exactly where they are.
+      let imageCounter = 0;
 
       contentItems.forEach((item, index) => {
         if (item.type === "content" && item.content?.trim()) {
@@ -358,6 +376,7 @@ const PublishBlog = () => {
               order: index + 1,
               type: "image",
               imageIndex: imageCounter,
+              caption: item.caption || "",
             });
             imageCounter++;
           } else if (item.imageUrl) {
@@ -365,10 +384,9 @@ const PublishBlog = () => {
             items.push({
               order: index + 1,
               type: "image",
-              imageIndex: imageCounter,
               imageUrl: item.imageUrl, // Keep existing image URL
+              caption: item.caption || "",
             });
-            imageCounter++;
           }
         }
       });
@@ -944,6 +962,26 @@ const PublishBlog = () => {
                         />
                       </Button>
                     )}
+                    {/* Caption — shown as figcaption under the image on the blog */}
+                    <textarea
+                      value={item.caption || ""}
+                      onChange={(e) =>
+                        handleCaptionChange(item.id, e.target.value)
+                      }
+                      style={{
+                        border: "1px solid #E7E7E7",
+                        width: "100%",
+                        outline: "none",
+                        borderRadius: "10px",
+                        padding: "10px",
+                        fontFamily: "Ubuntu",
+                        fontSize: "13px",
+                        marginTop: "10px",
+                        resize: "vertical",
+                      }}
+                      rows="2"
+                      placeholder="Image caption (optional)"
+                    />
                   </>
                 )}
               </Box>
