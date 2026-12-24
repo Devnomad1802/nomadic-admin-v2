@@ -1,4 +1,12 @@
-.vercel
+# Dependencies and build output
 node_modules
 dist
-.env.local
+
+# Local environment files (keep real values out of git)
+.env
+.env.*
+!.env.example
+
+# Vercel and OS files
+.vercel
+.DS_Store
