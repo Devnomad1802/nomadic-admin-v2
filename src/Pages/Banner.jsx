@@ -31,6 +31,11 @@ const Banner = () => {
   // State to track existing home URLs from API (not File objects)
   const [existingHomeUrls, setExistingHomeUrls] = useState([]);
 
+  // Optional click-through link and optional overlay text per home image,
+  // same order as imagePreviews.home ("" = none / photo-only).
+  const [homeLinks, setHomeLinks] = useState([]);
+  const [homeTexts, setHomeTexts] = useState([]);
+
   // Toggle state for video enable/disable
   const [toggle, setToggle] = useState(false);
 
@@ -46,6 +51,8 @@ const Banner = () => {
       if (item.home && Array.isArray(item.home) && item.home.length > 0) {
         apiPreviews.home = item.home;
         setExistingHomeUrls(item.home); // Track existing URLs
+        setHomeLinks(item.home.map((_, i) => (Array.isArray(item.homeLinks) && item.homeLinks[i]) || ""));
+        setHomeTexts(item.home.map((_, i) => (Array.isArray(item.homeTexts) && item.homeTexts[i]) || ""));
       }
 
       // Handle single image fields
@@ -211,7 +218,10 @@ const Banner = () => {
   const handleDeleteHomeImage = (index) => {
     const currentPreviews = imagePreviews.home || [];
     const urlToDelete = currentPreviews[index];
-    
+
+    setHomeLinks((prev) => prev.filter((_, idx) => idx !== index));
+    setHomeTexts((prev) => prev.filter((_, idx) => idx !== index));
+
     // Remove from image previews
     setImagePreviews((prev) => {
       const newPreviews = currentPreviews.filter((_, idx) => idx !== index);
@@ -250,6 +260,8 @@ const Banner = () => {
       // Handle multiple files for home - ADD to existing images
       if (files.length > 0) {
         const newPreviewUrls = files.map((file) => URL.createObjectURL(file));
+        setHomeLinks((prev) => [...prev, ...files.map(() => "")]);
+        setHomeTexts((prev) => [...prev, ...files.map(() => "")]);
         
         setImagePreviews((prev) => {
           const existingPreviews = prev.home || [];
@@ -376,6 +388,8 @@ const Banner = () => {
       if (banner?.homeVideo) formDataToSend.append("homeVideo", banner.homeVideo);
       
       formDataToSend.append("toggle", toggle);
+      formDataToSend.append("homeLinks", JSON.stringify((imagePreviews.home || []).map((_, i) => (homeLinks[i] || "").trim())));
+      formDataToSend.append("homeTexts", JSON.stringify((imagePreviews.home || []).map((_, i) => (homeTexts[i] || "").trim())));
 
       const response = await addCoverImage(formDataToSend).unwrap();
       setLoading(false);
@@ -444,8 +458,8 @@ const Banner = () => {
                       key={index}
                       item
                       xs={12}
-                      sm={5.7}
-                      md={3.7}
+                      sm={name === "home" ? 12 : 5.7}
+                      md={name === "home" ? 12 : 3.7}
                       sx={{ width: "100%", mt: 3 }}
                     >
                       <Box sx={{ width: "100%" }}>
@@ -542,6 +556,78 @@ const Banner = () => {
                                     }}
                                   />
                                 )}
+                              </Box>
+                            )}
+
+                            {/* Optional link & overlay text per home image */}
+                            {name === "home" && Array.isArray(imagePreviews.home) && imagePreviews.home.length > 0 && (
+                              <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
+                                <Typography sx={{ fontSize: "13px", color: "#3C3228", fontWeight: 600 }}>
+                                  Banner link &amp; optional text
+                                </Typography>
+                                <Typography sx={{ fontSize: "12px", color: "#726A5E" }}>
+                                  Link: page path like /trips/thailand/... or https:// URL. Text: leave empty to keep the banner photo-only.
+                                </Typography>
+                                {imagePreviews.home.map((previewUrl, idx) => {
+                                  const v = (homeLinks[idx] || "").trim();
+                                  const bad = v && !(v.startsWith("/") && !v.startsWith("//")) && !/^https:\/\//i.test(v);
+                                  return (
+                                    <Box
+                                      key={`home-meta-${idx}`}
+                                      sx={{
+                                        display: "flex",
+                                        alignItems: "flex-start",
+                                        gap: 1,
+                                        p: 1,
+                                        borderRadius: 1.5,
+                                        border: "1px solid #E6DDCF",
+                                        bgcolor: "#FFFDF9",
+                                      }}
+                                    >
+                                      <Box
+                                        component="img"
+                                        src={previewUrl}
+                                        alt={`Banner ${idx + 1}`}
+                                        sx={{ width: 56, height: 36, mt: 0.25, flex: "none", borderRadius: 1, objectFit: "cover", border: "1px solid #E6DDCF" }}
+                                      />
+                                      <Box sx={{ flex: 1, display: "flex", flexDirection: "column", gap: 1 }}>
+                                        <TextField
+                                          size="small"
+                                          fullWidth
+                                          sx={inputStyle}
+                                          placeholder={`Link for banner ${idx + 1} (optional)`}
+                                          value={homeLinks[idx] || ""}
+                                          error={!!bad}
+                                          helperText={bad ? "Use a page path starting with / or a full https:// link" : ""}
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            setHomeLinks((prev) => {
+                                              const next = [...prev];
+                                              next[idx] = val;
+                                              return next;
+                                            });
+                                          }}
+                                        />
+                                        <TextField
+                                          size="small"
+                                          fullWidth
+                                          sx={inputStyle}
+                                          inputProps={{ maxLength: 180 }}
+                                          placeholder={`Text on banner ${idx + 1} (optional — empty = photo-only)`}
+                                          value={homeTexts[idx] || ""}
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            setHomeTexts((prev) => {
+                                              const next = [...prev];
+                                              next[idx] = val;
+                                              return next;
+                                            });
+                                          }}
+                                        />
+                                      </Box>
+                                    </Box>
+                                  );
+                                })}
                               </Box>
                             )}
                           </Box>
