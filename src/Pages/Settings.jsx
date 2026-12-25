@@ -6,6 +6,7 @@ import ProfileSetting from "../Components/Setting/Tabs/ProfileSetting";
 import ChangePassword from "../Components/Setting/Tabs/ChangePassword";
 import PaymentMaintenance from "../Components/Setting/Tabs/PaymentMaintenance";
 import FestiveTheme from "../Components/Setting/Tabs/FestiveTheme";
+import WebsiteTheme from "../Components/Setting/Tabs/WebsiteTheme";
 import Logout from "../Components/Setting/Tabs/Logout";
 
 const AntTab = styled((props) => <Tab disableRipple {...props} />)(
@@ -111,7 +112,7 @@ const Settings = () => {
                     <AntTab label="Profile Settings" {...a11yProps(0)} />
                     <AntTab label="Change Password" {...a11yProps(1)} />
                     <AntTab label="Payments" {...a11yProps(2)} />
-                    <AntTab label="Festive Theme" {...a11yProps(3)} />
+                    <AntTab label="Themes" {...a11yProps(3)} />
                     <AntTab label="Logout" {...a11yProps(4)} />
                 </Tabs>
             </Box>
@@ -140,9 +141,19 @@ const Settings = () => {
                         <PaymentMaintenance />
                     </TabPanel>
 
-                    {/* Festive Theme Tab */}
+                    {/* Themes Tab (Festive overlay + Website colour theme side by side) */}
                     <TabPanel value={value} index={3}>
-                        <FestiveTheme />
+                        <Box
+                            sx={{
+                                display: "grid",
+                                gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" },
+                                gap: { xs: 4, md: 5 },
+                                alignItems: "start",
+                            }}
+                        >
+                            <FestiveTheme />
+                            <WebsiteTheme />
+                        </Box>
                     </TabPanel>
 
                     {/* Logout Tab */}
