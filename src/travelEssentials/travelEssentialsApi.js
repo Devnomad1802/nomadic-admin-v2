@@ -1,6 +1,6 @@
 // Admin Travel Essentials API — calls the backend /api/admin/travel-essentials
 // endpoints with the existing admin Bearer token. Create/update send multipart
-// (FormData) so an optional logo file rides along; a pasted logoUrl works too.
+// (FormData) so an optional logo file and photos ride along; pasted URLs work too.
 import { baseUrl } from "../Redux/utils/api.js";
 
 const BASE = `${baseUrl}/admin/travel-essentials`;
@@ -20,9 +20,6 @@ async function callJson(path, { method = "GET", body } = {}) {
   return json;
 }
 
-// Build FormData from a plain fields object (+ optional File under `logo`, and
-// any number of new product-photo Files under `photos`). Array fields such as
-// `highlights`, `existingPhotos` and `photoUrls` are JSON-stringified.
 function toFormData(fields, logoFile, photoFiles) {
   const fd = new FormData();
   Object.entries(fields || {}).forEach(([k, v]) => {
@@ -47,23 +44,26 @@ async function callForm(path, method, fields, logoFile, photoFiles) {
 }
 
 export const travelEssentialsApi = {
+  // Products (legacy partner route kept intact)
   list: () => callJson("/"),
   get: (id) => callJson(`/${id}`),
   create: (fields, logoFile, photoFiles) => callForm("/", "POST", fields, logoFile, photoFiles),
   update: (id, fields, logoFile, photoFiles) => callForm(`/${id}`, "PATCH", fields, logoFile, photoFiles),
   remove: (id) => callJson(`/${id}`, { method: "DELETE" }),
   reorder: (items) => callJson("/reorder", { method: "POST", body: { items } }),
+
+  // Dynamic categories (nothing hard-coded)
+  listCategories: () => callJson("/categories"),
+  createCategory: (body) => callJson("/categories", { method: "POST", body }),
+  updateCategory: (id, body) => callJson(`/categories/${id}`, { method: "PATCH", body }),
+  removeCategory: (id) => callJson(`/categories/${id}`, { method: "DELETE" }),
+  reorderCategories: (items) => callJson("/categories/reorder", { method: "POST", body: { items } }),
 };
 
-// Category options — must match the server enum (models/travelPartners.js).
-export const TE_CATEGORIES = [
-  { value: "stays", label: "Stays (hotels)" },
-  { value: "flights", label: "Flights" },
-  { value: "tours", label: "Tours & Activities" },
-  { value: "transport", label: "Ferries & Transport" },
-  { value: "visa", label: "Visas & eVisa" },
-  { value: "esim", label: "Stay Connected (eSIM)" },
-  { value: "insurance", label: "Travel Insurance" },
-  { value: "other", label: "Other" },
-];
-export const categoryLabel = (v) => TE_CATEGORIES.find((c) => c.value === v)?.label || v;
+export const categoryLabel = (slug, categories = []) => {
+  const hit = (categories || []).find((c) => c.slug === slug);
+  if (hit?.name) return hit.name;
+  return String(slug || "Other")
+    .replace(/-/g, " ")
+    .replace(/\b\w/g, (m) => m.toUpperCase());
+};
