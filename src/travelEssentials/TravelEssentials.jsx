@@ -113,13 +113,21 @@ export default function TravelEssentials() {
           value={tab}
           onChange={(_, v) => setTab(v)}
           sx={{
-            "& .MuiTab-root": { textTransform: "none", fontWeight: 700, color: GRAY },
+            "& .MuiTab-root": {
+              textTransform: "none",
+              fontWeight: 700,
+              color: GRAY,
+              bgcolor: "transparent",
+              borderRadius: 0,
+              "&:hover": { bgcolor: "transparent" },
+              "&.Mui-focusVisible": { bgcolor: "transparent" },
+            },
             "& .Mui-selected": { color: `${RUST} !important` },
             "& .MuiTabs-indicator": { backgroundColor: RUST },
           }}
         >
-          <Tab label={`Products (${rows === null ? "…" : rows.length})`} />
-          <Tab label={`Categories (${categories.length})`} />
+          <Tab disableRipple label={`Products (${rows === null ? "…" : rows.length})`} />
+          <Tab disableRipple label={`Categories (${categories.length})`} />
         </Tabs>
       </Box>
 
@@ -197,17 +205,17 @@ export default function TravelEssentials() {
                         <TableCell align="center">
                           <Switch
                             size="small"
+                            color="primary"
                             checked={r.status === "published"}
                             onChange={() => toggleVisibility(r)}
-                            sx={{ "& .Mui-checked": { color: RUST }, "& .Mui-checked + .MuiSwitch-track": { bgcolor: RUST } }}
                           />
                         </TableCell>
                         <TableCell align="center">
                           <Switch
                             size="small"
+                            color="primary"
                             checked={!!r.featured}
                             onChange={() => toggleFeatured(r)}
-                            sx={{ "& .Mui-checked": { color: RUST }, "& .Mui-checked + .MuiSwitch-track": { bgcolor: RUST } }}
                           />
                         </TableCell>
                         <TableCell align="center">{r.order ?? 0}</TableCell>
@@ -363,7 +371,7 @@ function CategoriesManager({ categories, onChanged, onError }) {
                 <TableCell><Typography sx={{ fontSize: 12, color: GRAY, fontFamily: "monospace" }}>{c.slug}</Typography></TableCell>
                 <TableCell align="center"><Typography sx={{ fontSize: 13 }}>{c.productCount ?? 0}</Typography></TableCell>
                 <TableCell align="center">
-                  <Switch size="small" checked={c.isActive !== false} onChange={() => toggleActive(c)} sx={{ "& .Mui-checked": { color: RUST } }} />
+                  <Switch size="small" color="primary" checked={c.isActive !== false} onChange={() => toggleActive(c)} />
                 </TableCell>
                 <TableCell align="right">
                   {editingId === c._id ? (
