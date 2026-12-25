@@ -31,10 +31,16 @@ const Banner = () => {
   // State to track existing home URLs from API (not File objects)
   const [existingHomeUrls, setExistingHomeUrls] = useState([]);
 
-  // Optional click-through link and optional overlay text per home image,
-  // same order as imagePreviews.home ("" = none / photo-only).
+  // Optional click-through link, legacy overlay text, and coded "trip hero"
+  // fields per home image, same order as imagePreviews.home.
   const [homeLinks, setHomeLinks] = useState([]);
   const [homeTexts, setHomeTexts] = useState([]);
+  const [homeEyebrows, setHomeEyebrows] = useState([]);
+  const [homeHeadlines, setHomeHeadlines] = useState([]);
+  const [homeHighlights, setHomeHighlights] = useState([]);
+  const [homeFacts, setHomeFacts] = useState([]);
+  const [homeButtonLabels, setHomeButtonLabels] = useState([]);
+  const [homeShowPrices, setHomeShowPrices] = useState([]);
 
   // Toggle state for video enable/disable
   const [toggle, setToggle] = useState(false);
@@ -53,6 +59,12 @@ const Banner = () => {
         setExistingHomeUrls(item.home); // Track existing URLs
         setHomeLinks(item.home.map((_, i) => (Array.isArray(item.homeLinks) && item.homeLinks[i]) || ""));
         setHomeTexts(item.home.map((_, i) => (Array.isArray(item.homeTexts) && item.homeTexts[i]) || ""));
+        setHomeEyebrows(item.home.map((_, i) => (Array.isArray(item.homeEyebrows) && item.homeEyebrows[i]) || ""));
+        setHomeHeadlines(item.home.map((_, i) => (Array.isArray(item.homeHeadlines) && item.homeHeadlines[i]) || ""));
+        setHomeHighlights(item.home.map((_, i) => (Array.isArray(item.homeHighlights) && item.homeHighlights[i]) || ""));
+        setHomeFacts(item.home.map((_, i) => (Array.isArray(item.homeFacts) && item.homeFacts[i]) || ""));
+        setHomeButtonLabels(item.home.map((_, i) => (Array.isArray(item.homeButtonLabels) && item.homeButtonLabels[i]) || "Book now"));
+        setHomeShowPrices(item.home.map((_, i) => Boolean(Array.isArray(item.homeShowPrices) && item.homeShowPrices[i])));
       }
 
       // Handle single image fields
@@ -221,6 +233,12 @@ const Banner = () => {
 
     setHomeLinks((prev) => prev.filter((_, idx) => idx !== index));
     setHomeTexts((prev) => prev.filter((_, idx) => idx !== index));
+    setHomeEyebrows((prev) => prev.filter((_, idx) => idx !== index));
+    setHomeHeadlines((prev) => prev.filter((_, idx) => idx !== index));
+    setHomeHighlights((prev) => prev.filter((_, idx) => idx !== index));
+    setHomeFacts((prev) => prev.filter((_, idx) => idx !== index));
+    setHomeButtonLabels((prev) => prev.filter((_, idx) => idx !== index));
+    setHomeShowPrices((prev) => prev.filter((_, idx) => idx !== index));
 
     // Remove from image previews
     setImagePreviews((prev) => {
@@ -262,6 +280,12 @@ const Banner = () => {
         const newPreviewUrls = files.map((file) => URL.createObjectURL(file));
         setHomeLinks((prev) => [...prev, ...files.map(() => "")]);
         setHomeTexts((prev) => [...prev, ...files.map(() => "")]);
+        setHomeEyebrows((prev) => [...prev, ...files.map(() => "")]);
+        setHomeHeadlines((prev) => [...prev, ...files.map(() => "")]);
+        setHomeHighlights((prev) => [...prev, ...files.map(() => "")]);
+        setHomeFacts((prev) => [...prev, ...files.map(() => "")]);
+        setHomeButtonLabels((prev) => [...prev, ...files.map(() => "Book now")]);
+        setHomeShowPrices((prev) => [...prev, ...files.map(() => false)]);
         
         setImagePreviews((prev) => {
           const existingPreviews = prev.home || [];
@@ -387,9 +411,17 @@ const Banner = () => {
       if (banner?.aboutSection) formDataToSend.append("aboutSection", banner.aboutSection);
       if (banner?.homeVideo) formDataToSend.append("homeVideo", banner.homeVideo);
       
+      const homeCount = (imagePreviews.home || []).length;
+      const sliceStr = (arr, fallback = "") => Array.from({ length: homeCount }, (_, i) => (typeof arr[i] === "string" ? arr[i].trim() : fallback));
       formDataToSend.append("toggle", toggle);
-      formDataToSend.append("homeLinks", JSON.stringify((imagePreviews.home || []).map((_, i) => (homeLinks[i] || "").trim())));
-      formDataToSend.append("homeTexts", JSON.stringify((imagePreviews.home || []).map((_, i) => (homeTexts[i] || "").trim())));
+      formDataToSend.append("homeLinks", JSON.stringify(sliceStr(homeLinks)));
+      formDataToSend.append("homeTexts", JSON.stringify(sliceStr(homeTexts)));
+      formDataToSend.append("homeEyebrows", JSON.stringify(sliceStr(homeEyebrows)));
+      formDataToSend.append("homeHeadlines", JSON.stringify(sliceStr(homeHeadlines)));
+      formDataToSend.append("homeHighlights", JSON.stringify(sliceStr(homeHighlights)));
+      formDataToSend.append("homeFacts", JSON.stringify(sliceStr(homeFacts)));
+      formDataToSend.append("homeButtonLabels", JSON.stringify(Array.from({ length: homeCount }, (_, i) => (homeButtonLabels[i] || "").trim() || "Book now")));
+      formDataToSend.append("homeShowPrices", JSON.stringify(Array.from({ length: homeCount }, (_, i) => Boolean(homeShowPrices[i]))));
 
       const response = await addCoverImage(formDataToSend).unwrap();
       setLoading(false);
@@ -559,26 +591,32 @@ const Banner = () => {
                               </Box>
                             )}
 
-                            {/* Optional link & overlay text per home image */}
+                            {/* Optional link, trip hero copy & legacy overlay text per home image */}
                             {name === "home" && Array.isArray(imagePreviews.home) && imagePreviews.home.length > 0 && (
                               <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
                                 <Typography sx={{ fontSize: "13px", color: "#3C3228", fontWeight: 600 }}>
-                                  Banner link &amp; optional text
+                                  Banner link &amp; trip hero copy (optional)
                                 </Typography>
                                 <Typography sx={{ fontSize: "12px", color: "#726A5E" }}>
-                                  Link: page path like /trips/thailand/... or https:// URL. Text: leave empty to keep the banner photo-only.
+                                  Fill in Headline to turn a banner into a coded Trip Hero (eyebrow, 2-line serif headline, facts, optional live trip price &amp; dark CTA button). Leave Headline empty to keep the banner photo-only with the Explore pill.
                                 </Typography>
                                 {imagePreviews.home.map((previewUrl, idx) => {
                                   const v = (homeLinks[idx] || "").trim();
                                   const bad = v && !(v.startsWith("/") && !v.startsWith("//")) && !/^https:\/\//i.test(v);
+                                  const updateItem = (setter, val) =>
+                                    setter((prev) => {
+                                      const next = [...prev];
+                                      next[idx] = val;
+                                      return next;
+                                    });
                                   return (
                                     <Box
                                       key={`home-meta-${idx}`}
                                       sx={{
                                         display: "flex",
                                         alignItems: "flex-start",
-                                        gap: 1,
-                                        p: 1,
+                                        gap: 1.5,
+                                        p: 1.5,
                                         borderRadius: 1.5,
                                         border: "1px solid #E6DDCF",
                                         bgcolor: "#FFFDF9",
@@ -588,41 +626,103 @@ const Banner = () => {
                                         component="img"
                                         src={previewUrl}
                                         alt={`Banner ${idx + 1}`}
-                                        sx={{ width: 56, height: 36, mt: 0.25, flex: "none", borderRadius: 1, objectFit: "cover", border: "1px solid #E6DDCF" }}
+                                        sx={{ width: 64, height: 42, mt: 0.25, flex: "none", borderRadius: 1, objectFit: "cover", border: "1px solid #E6DDCF" }}
                                       />
-                                      <Box sx={{ flex: 1, display: "flex", flexDirection: "column", gap: 1 }}>
+                                      <Box sx={{ flex: 1, display: "flex", flexDirection: "column", gap: 1.25 }}>
                                         <TextField
                                           size="small"
                                           fullWidth
                                           sx={inputStyle}
-                                          placeholder={`Link for banner ${idx + 1} (optional)`}
+                                          label={`Banner ${idx + 1} link`}
+                                          placeholder="/trips/china/china-group-tour-beijing-xian-chongqing-shanghai"
                                           value={homeLinks[idx] || ""}
                                           error={!!bad}
-                                          helperText={bad ? "Use a page path starting with / or a full https:// link" : ""}
-                                          onChange={(e) => {
-                                            const val = e.target.value;
-                                            setHomeLinks((prev) => {
-                                              const next = [...prev];
-                                              next[idx] = val;
-                                              return next;
-                                            });
-                                          }}
+                                          helperText={bad ? "Use a page path starting with / or a full https:// link" : "Trip URL or https:// link (used for the button, full banner click & live price lookup)"}
+                                          onChange={(e) => updateItem(setHomeLinks, e.target.value)}
                                         />
                                         <TextField
                                           size="small"
                                           fullWidth
                                           sx={inputStyle}
+                                          inputProps={{ maxLength: 100 }}
+                                          label="Eyebrow (optional)"
+                                          placeholder="PRIVATE GUIDED GROUP TRIP · 10N / 11D"
+                                          helperText="Small uppercase line with short orange underline above the headline"
+                                          value={homeEyebrows[idx] || ""}
+                                          onChange={(e) => updateItem(setHomeEyebrows, e.target.value)}
+                                        />
+                                        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.25 }}>
+                                          <TextField
+                                            size="small"
+                                            fullWidth
+                                            sx={inputStyle}
+                                            inputProps={{ maxLength: 120 }}
+                                            label="Headline — line 1 (white)"
+                                            placeholder="From the Great Wall"
+                                            helperText="Setting this turns the banner into a Trip Hero"
+                                            value={homeHeadlines[idx] || ""}
+                                            onChange={(e) => updateItem(setHomeHeadlines, e.target.value)}
+                                          />
+                                          <TextField
+                                            size="small"
+                                            fullWidth
+                                            sx={inputStyle}
+                                            inputProps={{ maxLength: 120 }}
+                                            label="Highlight — line 2 (orange)"
+                                            placeholder="to neon Chongqing"
+                                            helperText="Shown in brand orange under line 1"
+                                            value={homeHighlights[idx] || ""}
+                                            onChange={(e) => updateItem(setHomeHighlights, e.target.value)}
+                                          />
+                                        </Box>
+                                        <TextField
+                                          size="small"
+                                          fullWidth
+                                          sx={inputStyle}
                                           inputProps={{ maxLength: 180 }}
-                                          placeholder={`Text on banner ${idx + 1} (optional — empty = photo-only)`}
+                                          label="Facts line (optional)"
+                                          placeholder="Beijing · Xi'an · Chongqing · Shanghai | April 2027 · Max 10 travellers"
+                                          helperText="Short route, dates, or group-size line below the headline"
+                                          value={homeFacts[idx] || ""}
+                                          onChange={(e) => updateItem(setHomeFacts, e.target.value)}
+                                        />
+                                        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 }}>
+                                          <TextField
+                                            size="small"
+                                            sx={{ ...inputStyle, minWidth: 200, flex: "1 1 220px" }}
+                                            inputProps={{ maxLength: 40 }}
+                                            label="Button label"
+                                            placeholder="Book now"
+                                            helperText="Defaults to Book now"
+                                            value={homeButtonLabels[idx] ?? "Book now"}
+                                            onChange={(e) => updateItem(setHomeButtonLabels, e.target.value)}
+                                          />
+                                          <Box sx={{ display: "flex", alignItems: "center", gap: 1, pb: 2 }}>
+                                            <Switch
+                                              color="primary"
+                                              checked={Boolean(homeShowPrices[idx])}
+                                              onChange={(e) => updateItem(setHomeShowPrices, e.target.checked)}
+                                              inputProps={{ "aria-label": `Show starting price for banner ${idx + 1}` }}
+                                            />
+                                            <Box>
+                                              <Typography sx={{ fontSize: "13px", fontWeight: 600, color: "#3C3228" }}>
+                                                Show starting price
+                                              </Typography>
+                                              <Typography sx={{ fontSize: "11.5px", color: "#726A5E" }}>
+                                                Live price from the linked trip (hidden if missing/0)
+                                              </Typography>
+                                            </Box>
+                                          </Box>
+                                        </Box>
+                                        <TextField
+                                          size="small"
+                                          fullWidth
+                                          sx={inputStyle}
+                                          inputProps={{ maxLength: 180 }}
+                                          label="Legacy short text (optional)"
+                                          placeholder="Used only when Headline is empty"
                                           value={homeTexts[idx] || ""}
-                                          onChange={(e) => {
-                                            const val = e.target.value;
-                                            setHomeTexts((prev) => {
-                                              const next = [...prev];
-                                              next[idx] = val;
-                                              return next;
-                                            });
-                                          }}
+                                          onChange={(e) => updateItem(setHomeTexts, e.target.value)}
                                         />
                                       </Box>
                                     </Box>
