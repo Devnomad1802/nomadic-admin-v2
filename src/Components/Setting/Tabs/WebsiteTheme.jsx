@@ -189,6 +189,17 @@ const WebsiteTheme = () => {
             id="website-theme-select"
             value={selected}
             label="Website theme"
+            MenuProps={{
+              PaperProps: {
+                sx: {
+                  backgroundColor: "#FFFFFF",
+                  backgroundImage: "none",
+                  opacity: 1,
+                  boxShadow: "0 12px 32px rgba(0,0,0,0.18)",
+                  mt: 0.5,
+                },
+              },
+            }}
             onChange={(e) => {
               setSelected(e.target.value);
               setMsg(null);
