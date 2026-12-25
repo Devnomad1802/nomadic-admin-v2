@@ -48,9 +48,21 @@ const array = [
   },
 ];
 
+import BlogEssentialsPicker from "./BlogEssentialsPicker";
 const AddBlog = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [recommendedEssentials, setRecommendedEssentials] = useState([]);
+  const insertInlineEssentialLink = (linkHtml) => {
+    setContentItems((prev) => {
+      const idx = [...prev].reverse().findIndex((it) => it.type === "content");
+      if (idx === -1) return prev;
+      const targetIdx = prev.length - 1 - idx;
+      return prev.map((it, i) =>
+        i === targetIdx ? { ...it, content: `${it.content || ""} ${linkHtml}`.trim() } : it
+      );
+    });
+  };
   const [alertState, setAlertState] = useState({
     open: false,
     message: "",
@@ -193,6 +205,7 @@ const AddBlog = () => {
       formDataToSend.append("seoTitle", blog?.seoTitle || "");
       formDataToSend.append("seoSlug", blog?.seoSlug || "");
       formDataToSend.append("metaDescription", blog?.metaDescription || "");
+      formDataToSend.append("recommendedEssentials", JSON.stringify(recommendedEssentials));
 
       // Append banner image if exists
       if (blog?.bannerImage) {
@@ -840,6 +853,12 @@ const AddBlog = () => {
               </Button>
             </Box>
           </Box>
+
+          <BlogEssentialsPicker
+            value={recommendedEssentials}
+            onChange={setRecommendedEssentials}
+            onInsertInlineLink={insertInlineEssentialLink}
+          />
 
           {/* Action Buttons */}
           <Box

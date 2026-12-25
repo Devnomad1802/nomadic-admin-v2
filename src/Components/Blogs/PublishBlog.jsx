@@ -48,6 +48,7 @@ const array = [
   },
 ];
 
+import BlogEssentialsPicker from "./BlogEssentialsPicker";
 const PublishBlog = () => {
   const navigate = useNavigate();
   const loc = useLocation();
@@ -94,6 +95,17 @@ const PublishBlog = () => {
     seoSlug: "",
     metaDescription: "",
   });
+  const [recommendedEssentials, setRecommendedEssentials] = useState([]);
+  const insertInlineEssentialLink = (linkHtml) => {
+    setContentItems((prev) => {
+      const idx = [...prev].reverse().findIndex((it) => it.type === "content");
+      if (idx === -1) return prev;
+      const targetIdx = prev.length - 1 - idx;
+      return prev.map((it, i) =>
+        i === targetIdx ? { ...it, content: `${it.content || ""} ${linkHtml}`.trim() } : it
+      );
+    });
+  };
 
   // Helper function to create object URL for image preview
   const getImagePreview = (image) => {
@@ -122,6 +134,11 @@ const PublishBlog = () => {
         seoSlug: RowData?.seoSlug || "",
         metaDescription: RowData?.metaDescription || "",
       });
+      setRecommendedEssentials(
+        Array.isArray(RowData?.recommendedEssentials)
+          ? RowData.recommendedEssentials.map((x) => String(x?._id || x)).slice(0, 3)
+          : []
+      );
 
       // Reconstruct contentItems from RowData
       // Try to parse items array if it exists, otherwise reconstruct from old format
@@ -343,6 +360,7 @@ const PublishBlog = () => {
       formDataToSend.append("seoTitle", blog?.seoTitle || "");
       formDataToSend.append("seoSlug", blog?.seoSlug || "");
       formDataToSend.append("metaDescription", blog?.metaDescription || "");
+      formDataToSend.append("recommendedEssentials", JSON.stringify(recommendedEssentials));
 
       // Append banner image if exists (new upload)
       if (blog?.bannerImage) {
@@ -1028,6 +1046,12 @@ const PublishBlog = () => {
               </Button>
             </Box>
           </Box>
+
+          <BlogEssentialsPicker
+            value={recommendedEssentials}
+            onChange={setRecommendedEssentials}
+            onInsertInlineLink={insertInlineEssentialLink}
+          />
 
           {/* Action Buttons */}
           <Box
