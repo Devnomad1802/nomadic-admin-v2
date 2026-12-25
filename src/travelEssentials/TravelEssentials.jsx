@@ -538,11 +538,11 @@ function ProductForm({ initial, categories, onClose, onSaved, onError }) {
 
         <Stack direction="row" spacing={3}>
           <FormControlLabel
-            control={<Switch checked={f.status === "published"} onChange={(e) => setF((p) => ({ ...p, status: e.target.checked ? "published" : "draft" }))} sx={{ "& .Mui-checked": { color: RUST } }} />}
+            control={<Switch color="primary" checked={f.status === "published"} onChange={(e) => setF((p) => ({ ...p, status: e.target.checked ? "published" : "draft" }))} />}
             label={<Typography sx={{ fontSize: 14, color: INK }}>Show on website</Typography>}
           />
           <FormControlLabel
-            control={<Switch checked={!!f.featured} onChange={(e) => setF((p) => ({ ...p, featured: e.target.checked }))} sx={{ "& .Mui-checked": { color: RUST } }} />}
+            control={<Switch color="primary" checked={!!f.featured} onChange={(e) => setF((p) => ({ ...p, featured: e.target.checked }))} />}
             label={<Typography sx={{ fontSize: 14, color: INK }}>Featured</Typography>}
           />
         </Stack>
